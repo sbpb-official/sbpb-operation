@@ -115,6 +115,9 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2026-11-30',v:'1.16',date:'2026-11-30',items:[
+    {k:'tierfix',t:'대진 생성 레벨 기준 수정 (별표 레벨 우선 · 티어리스트는 같은 별표 레벨 안에서만 소수점 보정 · 팀 실력 균형 검증은 별표 레벨 기준)'},
+  ]},
   {id:'2026-11-28',v:'1.15',date:'2026-11-28',items:[
     {k:'posterimg',t:'대진표 이미지 저장 방식 개선 (아이폰 글자 겹침 · 띄어쓰기 누락 · 칸 넘침 · 글자 비율 오류 수정)'},
     {k:'availtag',t:'대진표 늦참 · 조퇴 태그 컬러 조정 (라이트 · 다크 모드 동일 · 글자 대비 개선)'},
@@ -1220,10 +1223,12 @@ function tierOrder(g){const act=activeMembers().filter(m=>(m.gender==='F'?'F':'M
   return order}
 /* 대진 실력 점수: 성별마다 순위대로 줄 세워 레벨을 다시 매기고, 같은 레벨 안은 순위로 ±0.2 미만 보정 (남녀 사이 보정 없음) */
 function tierScores(){const t=tierDoc();if(!t||!(t.order||[]).length)return null;const out={};
-  TIER_G.forEach(([g])=>{const order=tierOrder(g);const lv=order.map(id=>lvOfM(memberById(id))).sort((a,b)=>b-a);let i=0;
-    while(i<lv.length){let j=i;while(j+1<lv.length&&lv[j+1]===lv[i])j++;const n=j-i+1;const step=Math.min(0.1,0.38/n);
-      for(let k=i;k<=j;k++)out[order[k]]=+(lv[i]+step*((n-1)/2-(k-i))).toFixed(3);i=j+1}});
+  /* 별표 레벨이 우선: 각자 자기 별표 레벨 유지 · 티어리스트는 같은 성별 · 같은 별표 레벨 안에서만 소수점 보정 (±0.19 이내 · 다른 레벨을 넘지 않음) */
+  TIER_G.forEach(([g])=>{const order=tierOrder(g);const by={};order.forEach(id=>{const lv=lvOfM(memberById(id));(by[lv]=by[lv]||[]).push(id)});
+    Object.entries(by).forEach(([lv,ids])=>{const n=ids.length;const step=Math.min(0.1,0.38/n);ids.forEach((id,k)=>out[id]=+(+lv+step*((n-1)/2-k)).toFixed(3))})});
   return out}
+/* 별표 레벨: 저장된 대진의 star 값 → 회원 정보 → 저장 레벨 순 */
+const starOf=(k,p)=>p&&p.star!=null?+p.star:(memberById(k)&&!(p&&p.guest)?lvOfM(memberById(k)):Number(p&&p.level)||3);
 const tierLv=(key,lv)=>{const ts=tierScores();return ts&&ts[key]!=null?ts[key]:lv};
 let tierTab=lsGet('sbpb-tier-g','M');
 /* 편집 상태: 끌어 놓아도 저장 전까지는 초안(tierDraft)만 바뀜 · 저장 시 히스토리 기록 */
@@ -1499,17 +1504,17 @@ function recentPairWeight(before){const B=pastBrackets().filter(b=>b.cfg.date<be
 /* 한 팀이 상위끼리 · 하위끼리 모두 앞서면 우위 */
 const dominates=(x,y)=>{const A=x.slice().sort((p,q)=>q-p),B=y.slice().sort((p,q)=>q-p);return (A[0]>B[0]+1e-9&&A[1]>B[1]+1e-9)||(B[0]>A[0]+1e-9&&B[1]>A[1]+1e-9)};
 /* 대진 조건 검증: 번호 = 우선순위 (모두 지킬 수 없으면 앞 번호 우선) */
-const DC_ITEMS=[['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 실력 차 0.5 이하'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하']];
+const DC_ITEMS=[['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 별표 레벨 차 0.5 이하 (티어리스트 미반영)'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하']];
 /* 추가 조건 (필수 조건 다음 순위): 상하위 우위 금지 · 같은 레벨은 티어리스트 순위로 판단 */
 const DC_EXTRA=['상하위 우위 금지','한 팀이 상위 멤버끼리 · 하위 멤버끼리 모두 앞서는 편성 지양 (같은 레벨은 티어리스트 순위로 판단)'];
-function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].level:3;const rounds=d.rounds||[];
+function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].level:3;const sv=k=>P[k]?(P[k].star!=null?P[k].star:P[k].level):3;const rounds=d.rounds||[];
   const keys=Object.keys(P);const games={},mix={},pairs={};keys.forEach(k=>{games[k]=0;mix[k]=0});
   const consec=[],avgBad=[],dom=[];const pk=(x,y)=>x<y?x+'|'+y:y+'|'+x;
   rounds.forEach((R,ri)=>{(R.matches||[]).forEach((m,ci)=>{if(!m||!m.a||!m.b)return;const all=[...m.a,...m.b].filter(Boolean);all.forEach(k=>{if(k in games)games[k]++});
       if(m.a.some(k=>!k)||m.b.some(k=>!k))return;
       const gx=t=>t.map(k=>P[k]&&P[k].gender).sort().join('');if(gx(m.a)==='FM'&&gx(m.b)==='FM')all.forEach(k=>mix[k]++);
       [m.a,m.b].forEach(t=>{const q=pk(t[0],t[1]);pairs[q]=(pairs[q]||0)+1});
-      const tag=`${ri+1}타임 ${ci+1}코트`;if(Math.abs((lv(m.a[0])+lv(m.a[1]))/2-(lv(m.b[0])+lv(m.b[1]))/2)>0.5+1e-9)avgBad.push(tag);
+      const tag=`${ri+1}타임 ${ci+1}코트`;if(Math.abs((sv(m.a[0])+sv(m.a[1]))/2-(sv(m.b[0])+sv(m.b[1]))/2)>0.5+1e-9)avgBad.push(tag);
       if(dominates(m.a.map(lv),m.b.map(lv)))dom.push(tag)});
     if(ri>0)(R.rest||[]).forEach(k=>{if((rounds[ri-1].rest||[]).includes(k))consec.push(`${nm(k)} ${ri}–${ri+1}타임`)})});
   const RN=rounds.length||1;const lim=keys.some(k=>P[k]&&P[k].av);
@@ -1522,14 +1527,14 @@ function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].
   const res=[[lim?devBad.length:(spread>1?spread-1:0),lim?(devBad.length?'참석 시간 기준 편차: '+devBad.map(k=>`${nm(k)} ${games[k]}경기 (기대 ${(rate*avc(k)).toFixed(1)})`).join(', '):''):(spread>1?`최대 ${Math.max(...gv)}경기 · 최소 ${Math.min(...gv)}경기`:'')],[avgBad.length,avgBad.join(', ')],[consec.length,consec.join(', ')],[noMix.length,noMix.length?'혼복 미참여: '+noMix.join(', '):''],[over.length,over.join(', ')],[dom.length,dom.join(', ')]];
   return {key:res.map(r=>r[0]),items:res}}
 /* 조건 검증 미충족 위치: 경기 칸 · 이름 (화면 전용, 이미지 다운로드에는 미반영) */
-function posterMarks(d){const P={};Object.entries(d.players||{}).forEach(([k,p])=>P[k]={...p,level:p.guest?(Number(p.level)||3):tierLv(k,Number(p.level)||3)});
-  const lv=k=>P[k]?P[k].level:3;const nm=k=>(P[k]&&P[k].name)||'';const M={cell:{},name:{}};const add=(o,k,msg)=>{(o[k]=o[k]||[]).push(msg)};
+function posterMarks(d){const P={};Object.entries(d.players||{}).forEach(([k,p])=>{const sr=starOf(k,p);P[k]={...p,star:sr,level:p.guest?sr:tierLv(k,sr)}});
+  const lv=k=>P[k]?P[k].level:3;const sv=k=>P[k]?P[k].star:3;const nm=k=>(P[k]&&P[k].name)||'';const M={cell:{},name:{}};const add=(o,k,msg)=>{(o[k]=o[k]||[]).push(msg)};
   const games={},mix={},pairs={},first={};Object.keys(P).forEach(k=>{games[k]=0;mix[k]=0});const pk=(x,y)=>x<y?x+'|'+y:y+'|'+x;
   (d.rounds||[]).forEach((R,r)=>{(R.matches||[]).forEach((m,ci)=>{if(!m||!m.a||!m.b)return;
       ['a','b'].forEach(s=>(m[s]||[]).forEach((k,i)=>{if(!k)return;if(k in games)games[k]++;if(!(k in first))first[k]=`${r}|m${ci}${s}${i}`}));
       if(m.a.some(k=>!k)||m.b.some(k=>!k))return;
       const gx=t=>t.map(k=>P[k]&&P[k].gender).sort().join('');if(gx(m.a)==='FM'&&gx(m.b)==='FM')[...m.a,...m.b].forEach(k=>mix[k]++);
-      const diff=Math.abs((lv(m.a[0])+lv(m.a[1]))/2-(lv(m.b[0])+lv(m.b[1]))/2);if(diff>0.5+1e-9)add(M.cell,`${r}|${ci}`,`팀 실력 균형: 평균 차 ${+diff.toFixed(2)}`);
+      const diff=Math.abs((sv(m.a[0])+sv(m.a[1]))/2-(sv(m.b[0])+sv(m.b[1]))/2);if(diff>0.5+1e-9)add(M.cell,`${r}|${ci}`,`팀 실력 균형: 평균 차 ${+diff.toFixed(2)}`);
       if(dominates(m.a.map(lv),m.b.map(lv)))add(M.cell,`${r}|${ci}`,'상하위 우위: 한 팀이 상위 · 하위 모두 앞섬');
       ['a','b'].forEach(s=>{const q=pk(m[s][0],m[s][1]);pairs[q]=(pairs[q]||0)+1;if(pairs[q]>2)[0,1].forEach(i=>add(M.name,`${r}|m${ci}${s}${i}`,`같은 페어 ${pairs[q]}회째: ${nm(m[s][0])}·${nm(m[s][1])}`))})});
     if(r>0)(R.rest||[]).forEach((k,i)=>{if(k&&(d.rounds[r-1].rest||[]).includes(k))add(M.name,`${r}|r${i}`,`연속 휴식: ${r}–${r+1}타임`)})});
@@ -1540,14 +1545,14 @@ function posterMarks(d){const P={};Object.entries(d.players||{}).forEach(([k,p])
   return M}
 let POSTER_MARKS=null;
 ACT['err-tip']=(t,e)=>{if(e)e.stopPropagation();toast(t.dataset.tip)};
-function drawCheckHtml(){if(!draft||!draft.rounds)return '';const P={};Object.entries(draft.players||{}).forEach(([k,p])=>P[k]={...p,level:p.guest?(Number(p.level)||3):tierLv(k,Number(p.level)||3)});
+function drawCheckHtml(){if(!draft||!draft.rounds)return '';const P={};Object.entries(draft.players||{}).forEach(([k,p])=>{const sr=starOf(k,p);P[k]={...p,star:sr,level:p.guest?sr:tierLv(k,sr)}});
   const c=drawCheck(draft,P);const bad=c.key.slice(0,DC_ITEMS.length).filter(v=>v).length;
   return `<section class="dcheck"><div class="dc-h"><b>조건 검증 ${bad?`<span class="dc-cnt bad">필수 ${bad}개 미충족</span>`:'<span class="dc-cnt ok">필수 조건 모두 충족</span>'}</b><span class="small muted">번호 = 우선순위 · 모두 지킬 수 없으면 앞 번호 우선 · 추가 조건은 그다음</span></div>
     <ol class="dc-list">${DC_ITEMS.concat([DC_EXTRA]).map(([t,d],i)=>{const [n,det]=c.items[i];const ex=i>=DC_ITEMS.length;return `<li class="${n?'bad':'ok'}${ex?' ex':''}"><span class="dc-n">${ex?'추가':i+1}</span><div class="dc-b"><div class="dc-t"><b>${t}</b><span class="dc-r">${n?`✗ ${n}건`:'✓'}</span></div><div class="dc-d">${n?h(det):h(d)}</div></div></li>`}).join('')}</ol></section>`}
 function generate(){
   const pool=rosterAll().filter(p=>cfg.picked.includes(p.key));
   if(pool.length<4){toast('참석자 4명 이상 선택 필요');return}
-  const P={};pool.forEach(p=>P[p.key]={name:p.name,gender:p.gender,level:p.guest?p.level:tierLv(p.key,p.level),guest:p.guest});
+  const P={};pool.forEach(p=>P[p.key]={name:p.name,gender:p.gender,star:Number(p.level)||3,level:p.guest?p.level:tierLv(p.key,p.level),guest:p.guest});
   const courts=cfg.courtList,C=courts.length,R=roundsOf(cfg);
   /* 참석 시간 제한 (늦참 · 조퇴): 시간 밖 타임은 배정 안 함 · 경기 수는 참석 타임에 비례 */
   const AV=avOf(cfg,R);pool.forEach(p=>{if(AV[p.key])P[p.key].av=AV[p.key]});const av=(k,r)=>avIn(AV[k],r);const avN=k=>avCount(AV[k],R);
@@ -1582,9 +1587,9 @@ function generate(){
     const scoreMatch=(a,b,type,g4)=>{
       let s=(partner[pk(a[0],a[1])]||0)*12+(partner[pk(b[0],b[1])]||0)*12+hist(a)+hist(b);
       for(const x of a)for(const y of b)s+=(opp[pk(x,y)]||0)*2;
-      s+=Math.abs(P[a[0]].level+P[a[1]].level-P[b[0]].level-P[b[1]].level)*4;
-      /* 검증 조건 반영: 평균 차 0.5 초과 · 한쪽 우위 · 같은 페어 3회째 · 혼복 미참여자 우선 혼복 */
-      {const sa=P[a[0]].level+P[a[1]].level,sb=P[b[0]].level+P[b[1]].level;if(Math.abs(sa-sb)>1+1e-9)s+=30;if(dominates(a.map(k=>P[k].level),b.map(k=>P[k].level)))s+=6}
+      /* 필수: 팀 실력 균형은 별표 레벨만 · 티어리스트 소수점은 동점 구분용 작은 가중치 */
+      const st=k=>P[k].star;s+=Math.abs(st(a[0])+st(a[1])-st(b[0])-st(b[1]))*4+Math.abs(P[a[0]].level+P[a[1]].level-P[b[0]].level-P[b[1]].level)*0.5;
+      {const sa=st(a[0])+st(a[1]),sb=st(b[0])+st(b[1]);if(Math.abs(sa-sb)>1+1e-9)s+=30;if(dominates(a.map(k=>P[k].level),b.map(k=>P[k].level)))s+=6}
       if((partner[pk(a[0],a[1])]||0)>=2||(partner[pk(b[0],b[1])]||0)>=2)s+=60;
       if(type==='혼복')for(const k of [...a,...b])if(!mixN[k])s-=4;
       if(cfg.mode==='tier'){const ls=g4.map(k=>P[k].level);s+=(Math.max(...ls)-Math.min(...ls))*3}
@@ -1777,10 +1782,10 @@ function logicHtml(){
   const open=lsGet('sbpb-logic-open',window.innerWidth>640);
   /* 추가 기준: 번호 = 우선순위 (1 상하위 우위 금지는 DC_EXTRA로 앞에 붙음) */
   const items=[
-    ['티어리스트 반영','회원 › 티어리스트 순위로 같은 성별 · 같은 레벨 안 실력 차이 반영 (레벨 구간 내 보정), 저장 전에는 레벨만 적용'],
+    ['티어리스트 반영','같은 성별 · 같은 별표 레벨 안에서만 순위대로 0.1 단위 이하 보정 · 별표 레벨을 넘지 않음 · 필수 조건이 같을 때만 참고'],
     ['최근 페어 분산','직전 10회 정기모임 기준 동일 파트너 편성 빈도가 낮은 조합 우선 편성, 필수 조건에 우선하지 않음'],
     ['파트너·상대 다양화','같은 파트너 재편성 회피, 같은 상대와의 반복 대결 최소화'],
-    ['레벨 균형','필수 조건 외에도 양 팀 실력 합 차이가 가장 작은 조합 선택, 레벨 모름 게스트는 중간 레벨 적용'],
+    ['레벨 균형','필수 조건 외에도 양 팀 별표 레벨 합 차이가 가장 작은 조합 선택 (같으면 티어리스트 보정값 참고), 레벨 모름 게스트는 중간 레벨 적용'],
     ['남복·여복·혼복만 편성','타임별 출전 인원의 남녀 수를 짝수로 조정, 성비가 맞지 않는 경기 배제'],
     // 운영 메모: 1번 코트는 공이 밖으로 나가기 쉬워(공 유실 우려) 남복 우선 배정. 화면에는 표시하지 않음.
     ['코트 배정','코트별 우선 종류(모임 설정 › 코트) 설정에 맞춰 경기 배정, 맞는 경기가 없으면 남은 경기 배정'],
@@ -2586,7 +2591,7 @@ document.addEventListener('click',e=>{if(!SE||!$('#se'))return;if(SE.tapAt&&Date
     box.innerHTML=SE.pool.map(i=>`<button type="button" data-se-pick="${i}">${h(seLabel(i))}</button>`).join('');cell.appendChild(box)}});
 /* 타임표 행사: 빈 대진표로 시작해 칸마다 직접 넣기 */
 ACT['gen-blank']=()=>{const pool=rosterAll().filter(p=>cfg.picked.includes(p.key));if(!pool.length){toast('참석자 먼저 선택');return}
-  const P={};pool.forEach(p=>P[p.key]={name:p.name,gender:p.gender,level:p.guest?p.level:tierLv(p.key,p.level),guest:p.guest});const courts=cfg.courtList,R=roundsOf(cfg);
+  const P={};pool.forEach(p=>P[p.key]={name:p.name,gender:p.gender,star:Number(p.level)||3,level:p.guest?p.level:tierLv(p.key,p.level),guest:p.guest});const courts=cfg.courtList,R=roundsOf(cfg);
   const rounds=Array.from({length:R},()=>({matches:courts.map(()=>({a:[null,null],b:[null,null]})),rest:[]}));const {picked:_p,...cfgRest}=cfg;
   draft={id:draft&&draft.status!=='확정'?draft.id:null,cfg:JSON.parse(JSON.stringify(cfgRest)),players:P,rounds,status:'초안',allowBlank:true};sel=null;saveDraft();render();toast('빈자리 눌러 인원 배정')};
 
