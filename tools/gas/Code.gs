@@ -180,7 +180,7 @@ function exportText_(id) {
   const r = UrlFetchApp.fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text/plain`,
     { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) return '';
-  return cut_(r.getContentText('UTF-8').replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n'), MEET.maxText);
+  return cut_(r.getContentText('UTF-8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n'), MEET.maxText);
 }
 function rootFolder_() {
   const sheetFolder = DriveApp.getFileById(SpreadsheetApp.getActive().getId()).getParents().next(); // 02. 회계장부
