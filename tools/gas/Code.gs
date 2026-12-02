@@ -155,7 +155,7 @@ function syncMeetings_(force) {
       const fill = { '제목': '', '일시': [ev.date, time].filter(Boolean).join(' '), '장소': ev.place || '', '참석': who };
       Object.keys(fill).forEach(k => body.replaceText('\\{\\{' + k + '\\}\\}', String(fill[k]).replace(/[\\$]/g, '\\$&')));
       doc.saveAndClose();
-      fsWrite_('gsync/meet_' + ev.id, { kind: 'meeting', eventId: ev.id, docId: copy.getId(), url: copy.getUrl(), title: name, text: exportText_(copy.getId()), docUpdatedAt: copy.getLastUpdated().getTime(), syncedAt: Date.now() });
+      fsWrite_('gsync/meet_' + ev.id, { kind: 'meeting', eventId: ev.id, docId: copy.getId(), url: copy.getUrl(), title: name, text: exportText_(copy.getId()), blocks: docBlocks_(copy.getId()), docUpdatedAt: copy.getLastUpdated().getTime(), syncedAt: Date.now() });
       made++; continue;
     }
     let f; try { f = DriveApp.getFileById(g.docId); if (f.isTrashed()) f = null; } catch (e) { f = null; }
@@ -163,7 +163,7 @@ function syncMeetings_(force) {
     if (g.title === f.getName() && name !== f.getName()) f.setName(name); // 앱에서 제목 · 날짜를 바꾸면 문서 이름도 맞춤 (직접 바꾼 이름은 유지)
     const mod = f.getLastUpdated().getTime();
     if (force || mod > (g.docUpdatedAt || 0) || f.getName() !== g.title) {
-      fsWrite_('gsync/meet_' + ev.id, { ...g, title: f.getName(), url: f.getUrl(), text: exportText_(g.docId), docUpdatedAt: mod, syncedAt: Date.now() });
+      fsWrite_('gsync/meet_' + ev.id, { ...g, title: f.getName(), url: f.getUrl(), text: exportText_(g.docId), blocks: docBlocks_(g.docId), docUpdatedAt: mod, syncedAt: Date.now() });
       upd++;
     }
   }
@@ -175,6 +175,49 @@ function syncMeetings_(force) {
 function docName_(ev) {
   const d = String(ev.date || '').replace(/-/g, '').slice(2);
   return [d, '회의록', String(ev.title || '').replace(/[\\/]/g, ' ').trim()].filter(Boolean).join('_');
+}
+// 문서 구조 → 앱 표시용 블록: kv(표의 항목 · 값) · h(제목 줄) · li(번호 · 글머리 목록) · p(문단)
+function docBlocks_(id) {
+  const out = []; const cnt = {};
+  const GL = DocumentApp.GlyphType;
+  const mark = (li) => {
+    const lid = li.getListId(), lv = li.getNestingLevel(), g = li.getGlyphType();
+    const c = cnt[lid] = cnt[lid] || [];
+    c[lv] = (c[lv] || 0) + 1; c.length = lv + 1;
+    const n = c[lv];
+    if (g === GL.NUMBER) return n + '.';
+    if (g === GL.LATIN_LOWER) return String.fromCharCode(96 + ((n - 1) % 26) + 1) + '.';
+    if (g === GL.LATIN_UPPER) return String.fromCharCode(64 + ((n - 1) % 26) + 1) + '.';
+    if (g === GL.ROMAN_LOWER) return ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'][(n - 1) % 10] + '.';
+    if (g === GL.ROMAN_UPPER) return ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][(n - 1) % 10] + '.';
+    return '•';
+  };
+  const push = (b) => { if (out.length < 400) out.push(b); };
+  const walk = (el) => {
+    const T = DocumentApp.ElementType, t = el.getType();
+    if (t === T.LIST_ITEM) { const li = el.asListItem(); const x = li.getText().trim(); if (x) push({ t: 'li', lv: Math.min(li.getNestingLevel(), 4), m: mark(li), x: cut_(x, 500) }); return; }
+    if (t === T.PARAGRAPH) {
+      const p = el.asParagraph(); const x = p.getText().trim(); if (!x) return;
+      push({ t: p.getHeading() !== DocumentApp.ParagraphHeading.NORMAL ? 'h' : 'p', x: cut_(x, 1000) }); return;
+    }
+    if (t === T.TABLE) {
+      const tb = el.asTable();
+      for (let r = 0; r < tb.getNumRows(); r++) {
+        const row = tb.getRow(r); const cells = [];
+        for (let c = 0; c < row.getNumCells(); c++) { const cell = row.getCell(c); if (cell.getColSpan() !== 0) cells.push(cell); }
+        if (cells.length === 1) {
+          const cell = cells[0]; const simple = cell.getNumChildren() === 1 && cell.getChild(0).getType() === T.PARAGRAPH;
+          if (simple) { const x = cell.getText().trim(); if (x) push({ t: 'h', x: cut_(x, 200) }); }
+          else for (let i = 0; i < cell.getNumChildren(); i++) walk(cell.getChild(i));
+        } else {
+          for (let c = 0; c + 1 < cells.length; c += 2) push({ t: 'kv', k: cut_(cells[c].getText().trim(), 50), v: cut_(cells[c + 1].getText().trim(), 500) });
+        }
+      }
+    }
+  };
+  const body = DocumentApp.openById(id).getBody();
+  for (let i = 0; i < body.getNumChildren(); i++) walk(body.getChild(i));
+  return out;
 }
 function exportText_(id) {
   const r = UrlFetchApp.fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text/plain`,
