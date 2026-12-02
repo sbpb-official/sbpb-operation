@@ -26,10 +26,10 @@ service cloud.firestore {
     function isMember() {
       return request.auth != null && request.auth.token.email == 'member@sbpb-official.github.io';
     }
-    // 회원 화면에서 읽을 수 있는 데이터 (회원 정보 원본 · 메모 · 회비 · 정산 · 출석 · 게스트 · 행사 비공개 항목(evpriv) · secure 제외)
-    // brackets는 아래 별도 규칙: 확정된 대진표만
+    // 회원 화면에서 읽을 수 있는 데이터 (회원 정보 원본 · 메모 · 회비 · 정산 · 출석 · 게스트 · 행사 비공개 항목(evpriv) · 구글 연동(gsync) · secure 제외)
+    // brackets · events는 아래 별도 규칙: 확정된 대진표 · 회원 공개 행사만
     function memberReadable(col) {
-      return col in ['courts', 'events', 'regstat', 'rentals', 'presets', 'names', 'pub'];
+      return col in ['courts', 'regstat', 'rentals', 'presets', 'names', 'pub'];
     }
 
     // 운영진 목록: 운영진만 읽기 · 수정 (운영진 아닌 로그인 계정에는 이메일 목록 비공개)
@@ -39,6 +39,11 @@ service cloud.firestore {
     // 대진표: 회원은 확정본만 읽기 (초안 비공개)
     match /brackets/{docId} {
       allow read: if isAdmin() || (isMember() && resource.data.status == '확정');
+      allow write: if isAdmin();
+    }
+    // 행사: 회원은 공개 행사만 읽기 (vis == 'all' · 회의 일정은 운영진 전용)
+    match /events/{docId} {
+      allow read: if isAdmin() || (isMember() && resource.data.vis == 'all');
       allow write: if isAdmin();
     }
     // 그 밖의 모든 데이터(회원·대진표·회비·정산 등): 운영진만 쓰기 · 회원은 공개 범위만 읽기

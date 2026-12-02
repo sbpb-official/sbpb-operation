@@ -133,7 +133,8 @@ window.SBPB_WEB = {
     async login(pw) { try { await signInWithEmailAndPassword(mAuth, MEMBER, pw); return ''; } catch (e) { return authErr(e); } },
     logout: () => signOut(mAuth),
     // security: members may read only confirmed brackets (firestore.rules checks status), so the query must ask for exactly those
-    db: { collection: col => ({ onSnapshot: (next, err) => onSnapshot(col === 'brackets' ? query(collection(mFs, col), where('status', '==', '확정')) : collection(mFs, col), { includeMetadataChanges: true }, s => next({ docs: s.docs, metadata: s.metadata }), err) }) },
+    // security: members may read only shared events (vis == 'all'; meetings are operator-only), so the query must ask for exactly those
+    db: { collection: col => ({ onSnapshot: (next, err) => onSnapshot(col === 'brackets' ? query(collection(mFs, col), where('status', '==', '확정')) : col === 'events' ? query(collection(mFs, col), where('vis', '==', 'all')) : collection(mFs, col), { includeMetadataChanges: true }, s => next({ docs: s.docs, metadata: s.metadata }), err) }) },
     roster: (next, err) => onSnapshot(doc(mFs, 'pub', 'roster'), s => next(s.exists() ? s.data() : null), err),
     // operators only: current member password is kept in an operator-only document
     async info() { const s = await getDoc(doc(fs, 'secure', 'member')); return s.exists() ? s.data() : null; },

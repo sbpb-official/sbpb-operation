@@ -55,7 +55,9 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a
 const SEOUL=['강남구','강동구','강북구','강서구','관악구','광진구','구로구','금천구','노원구','도봉구','동대문구','동작구','마포구','서대문구','서초구','성동구','성북구','송파구','양천구','영등포구','용산구','은평구','종로구','중구','중랑구'];
 /* 경기도 시 전체 (가나다순 · 군 제외, 군은 직접 입력) */
 const NEAR=['고양시','과천시','광명시','광주시','구리시','군포시','김포시','남양주시','동두천시','부천시','성남시','수원시','시흥시','안산시','안성시','안양시','양주시','여주시','오산시','용인시','의왕시','의정부시','이천시','파주시','평택시','포천시','하남시','화성시'];
-const EV_TYPES=['정기모임','내부대회','교류전','MT','개인대회','기타'];
+const EV_TYPES=['정기모임','내부대회','교류전','MT','개인대회','회의','기타'];
+/* 보안: 회의 일정은 운영진 전용 · 회원은 vis=='all' 문서만 읽음 (firestore.rules · 회원 화면 쿼리) */
+const evVis=e=>e&&e.type==='회의'?'staff':'all';
 const EV_STATUS=['기획중','확정','완료','취소'];
 const REG={weekday:6,start:'09:00',end:'12:00',gameStart:'09:30',place:'서울시립대',title:'SBPB 정기모임'};
 /* 다음 정기모임: 이번 주 토요일(종료 시각이 지나면 다음 주) · 코트 측 취소의 대체일 중 가장 가까운 날 */
@@ -116,6 +118,10 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
   {id:'2026-12-02',v:'1.17',date:'2026-12-02',items:[
+    {k:'gsync-sec',t:'보안 · 구글 연동 데이터 운영진 전용 저장 (회원 읽기 차단 · 구글 문서 주소만 링크 허용)'},
+    {k:'meetvis',t:'보안 · 회의 일정 회원 화면 비공개 처리 (서버 규칙 적용)'},
+    {k:'meetdoc',t:'이벤트 회의 종류 추가 (구글 독스 회의록 자동 생성 · 회의록 본문 동기화 · 운영진 전용)'},
+    {k:'gledger',t:'정산 탭 회계장부 섹션 추가 (구글 시트 연동 · 현재 잔액 · 이번 달 수입 · 지출 · 최근 내역)'},
     {k:'mustopp',t:'필수 페어 상대편 지정 추가 (선택 입력 · 지정 시 해당 두 사람과 대결 배정)'},
     {k:'mustpair',t:'대진표 필수 페어 추가 (참석자 · 두 사람 같은 팀 최소 1타임 · 최우선 조건 · 조건 검증 1번)'},
   ]},
@@ -570,7 +576,7 @@ ACT['area-pick']=t=>{const wrap=t.closest('.areaf');const btn=wrap.querySelector
   btn.hidden=false;cust.hidden=true;inp.value=v;btn.classList.toggle('ph',!v);btn.innerHTML=h(v?areaLabel(v):wrap.dataset.ph)+'<span class="lv-caret" aria-hidden="true">▾</span>';
   wrap.querySelectorAll('.lv-pop [data-act="area-pick"]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));btn.focus()};
 /* ---------- store ---------- */
-const COLS=['members','events','notes','courts','brackets','guests','regstat','rentals','dues','ledger','names','attend','presets','balls','evpriv','rentpriv'];
+const COLS=['members','events','notes','courts','brackets','guests','regstat','rentals','dues','ledger','names','attend','presets','balls','evpriv','rentpriv','gsync'];
 /* 보안: 행사 예산 · 설명 · 담당자는 운영진 전용 evpriv에 따로 저장 (events는 회원도 읽음) · 화면에서는 합쳐서 사용 */
 const EV_PRIV=['budget','desc','owner'];
 /* 보안: 정기대관 대관료 · 계약 기간 · 담당·연락처 · 메모도 운영진 전용 rentpriv에 따로 저장 (rentals는 회원도 읽음) */
@@ -579,7 +585,7 @@ const PRIV={events:{col:'evpriv',keys:EV_PRIV},rentals:{col:'rentpriv',keys:RENT
 const PRIV_OF={evpriv:'events',rentpriv:'rentals'};
 const privMerge=base=>{const P=PRIV[base];const pv={};(S[P.col]||[]).forEach(x=>pv[x.id]=x);S[base]=(S[base]||[]).map(e=>{const x=pv[e.id];if(!x)return e;/* 비공개 문서가 없으면 원래 문서 값 그대로 (옮기기 전 데이터 보존) */const o={...e};P.keys.forEach(k=>{if(x[k]!=null)o[k]=x[k];else delete o[k]});return o})};
 const evMerge=()=>privMerge('events');
-const S={members:[],events:[],notes:[],courts:[],brackets:[],guests:[],regstat:[],rentals:[],dues:[],ledger:[],names:[],attend:[],presets:[],balls:[],evpriv:[],rentpriv:[]};
+const S={members:[],events:[],notes:[],courts:[],brackets:[],guests:[],regstat:[],rentals:[],dues:[],ledger:[],names:[],attend:[],presets:[],balls:[],evpriv:[],rentpriv:[],gsync:[]};
 const CANCEL_REASONS=['우천 취소','코트 측 취소','행사 대체','기타'];
 const regStat=ds=>S.regstat.find(x=>x.id===ds);
 const COURT_CX='코트 측 취소';
@@ -603,6 +609,7 @@ function errMsg(e){const c=e&&e.code;if(WEB){const why=String(c||e&&e.message||'
 async function put(col,id,data){
   if(RO){toast('보기 전용 화면에서는 수정 불가');throw new Error('read-only')}
   const body={...data,updatedAt:Date.now()};delete body.id;
+  if(col==='events')body.vis=evVis(body);
   if(db&&PRIV[col]){const P=PRIV[col];const pv={};P.keys.forEach(k=>{if(body[k]!=null&&body[k]!==''){pv[k]=body[k]}delete body[k]});
     try{await db.collection(P.col).doc(id).set({...pv,updatedAt:body.updatedAt});await db.collection(col).doc(id).set(body)}catch(e){toast(errMsg(e));throw e}return}
   if(db){try{await db.collection(col).doc(id).set(body)}catch(e){toast(errMsg(e));throw e}}
@@ -668,6 +675,7 @@ async function runMigrations(){
   const F13='mig-court-myeonmok';
   const F14='mig-court-imun';
   const F15='mig-court-fee-num';
+  const F23='mig-ev-vis';                            // 2026-12-02: 보안 · 이벤트 공개 범위 표시(vis) 일괄 입력 (회의는 운영진 전용)
   const F22='mig-rent-private';                      // 2026-11-25: 보안 · 정기대관 대관료 · 계약 기간 · 담당·연락처 · 메모를 운영진 전용 rentpriv로 이동
   const F21='mig-ev-private';                        // 2026-11-25: 보안 · 행사 예산 · 설명 · 담당자를 운영진 전용 evpriv로 이동
   const F20='mig-ball-info';                         // 2026-11-24: 공 재고 참고 메모 · 공 구매 링크 (인수인계 내용)
@@ -677,7 +685,7 @@ async function runMigrations(){
   const F16='mig-staff-years';                       // 2026-11-16: 지금 운영진 3명은 2027년 임기로 기록 (2026년 운영진은 직접 입력)                     // 2026-11-16: 요금을 숫자+단위로 (단위가 분명한 코트만) · 상세 요금은 메모로 · 이문 요금표 반영                        // 2026-11-16: 이문체육문화센터 테니스장 (동대문구) 추가                    // 2026-11-15: 면목구립테니스장 추가 (공단 이용안내 기준)                    // 2026-11-15: 중랑구립테니스장 추가 (예약 링크·순위는 용마와 같은 공단 규정)                 // 2026-11-15: 용마 테니스장 공단 이용안내 반영 (요금·예약 순위·예약 사이트)                      // 2026-11-15: 용마폭포공원 테니스장 (중랑구) 추가                     // 2026-11-14: TS는 네이버 링크 예약 (스매시 아님) · 메모의 '○○에서 예약' 안내 문구 제거                       // 2026-11-14: 계남테니스장 (구로구) 추가                      // 2026-11-14: TS 예약·지도 링크 보정(이름이 다른 TS 코트 포함), 요금·메모의 '고비용'·'엠무브 사이트' 안내 문구 제거                 // 2026-11-14: 보라매 도로명주소 (비어 있을 때만)                // 2026-11-14: 보라매 예약 오픈 규칙(14일 전 09시), 엠무브 주소·지도 링크, TS 지도 링크                         // 2026-11-14: 주소 칸 추가에 맞춰 기존 코트·정기대관 주소 채움 (비어 있을 때만)
   const TS_MEMO='예약 링크는 네이버 지도 · 9호선 둔촌오륜역 1번 출구 도보 약 860m\n대관료 (개장 당시): 평일 야간·주말 주간 35,000원 · 주말 야간 40,000원\n※ 현재 요금·예약 오픈 방식은 네이버 지도 업체 정보로 확인 필요';                           // 2026-11-14: TS SPORT TENNIS CLUB (하남) 코트 정보 추가
   const has=id=>S.dues.find(d=>d.id===id);
-  if([F,F2,F3,F4,F5,F6,F7,F8,F9,F10,F11,F12,F13,F14,F15,F16,F17,F18,F19,F20,F21,F22].every(has))return /* 새 플래그는 이 목록에도 추가 */;
+  if([F,F2,F3,F4,F5,F6,F7,F8,F9,F10,F11,F12,F13,F14,F15,F16,F17,F18,F19,F20,F21,F22,F23].every(has))return /* 새 플래그는 이 목록에도 추가 */;
   migBusy=true;
   try{if(!has(F)){const targets=S.members.filter(m=>isCur(m)&&!m.sample);
     for(const m of targets)if(m.joined!=='2026-01-01')await put('members',m.id,{...m,joined:'2026-01-01'});
@@ -799,7 +807,9 @@ async function runMigrations(){
   if(!has(F21)){let n=0;for(const e of S.events){if(!EV_PRIV.some(k=>e[k]!=null&&e[k]!==''))continue;const {id,...rest}=e;await put('events',id,rest);n++}
     await put('dues',F21,{done:true,count:n,at:Date.now()})}
   if(!has(F22)){let n=0;for(const r of S.rentals){if(!RENT_PRIV.some(k=>r[k]!=null&&r[k]!==''))continue;const {id,...rest}=r;await put('rentals',id,rest);n++}
-    await put('dues',F22,{done:true,count:n,at:Date.now()})}}
+    await put('dues',F22,{done:true,count:n,at:Date.now()})}
+  if(!has(F23)){let n=0;for(const e of S.events){if(e.vis===evVis(e))continue;const {id,...rest}=e;await put('events',id,rest);n++}
+    await put('dues',F23,{done:true,count:n,at:Date.now()})}}
   catch(e){}
   migBusy=false;
 }
@@ -814,7 +824,7 @@ async function bootMember(){
   MV=true;RO=true;mode='member';started=true;document.body.classList.add('ro','mv');document.body.classList.remove('locked');$('#gate').hidden=true;
   const m=window.SBPB_WEB.member;COLS.filter(c=>!MV_COLS.includes(c)).forEach(c=>{S[c]=S[c]||[];loaded.add(c)});
   const fail=err=>{if(err&&(err.code==='permission-denied'||err.code==='unauthenticated')){if(!m.user()){showGate('member','회원 비밀번호 변경됨. 새 비밀번호 입력 필요');return}if(!mvDenied){mvDenied=true;render()}}};
-  MV_COLS.forEach(col=>m.db.collection(col).onSnapshot(snap=>{S[col]=snap.docs.map(d=>({id:d.id,...d.data()}));/* 회원 화면: 확정된 대진표만 */if(col==='brackets')S.brackets=S.brackets.filter(b=>b.status==='확정');loaded.add(col);render()},err=>{loaded.add(col);fail(err)}));
+  MV_COLS.forEach(col=>m.db.collection(col).onSnapshot(snap=>{S[col]=snap.docs.map(d=>({id:d.id,...d.data()}));/* 회원 화면: 확정된 대진표만 */if(col==='brackets')S.brackets=S.brackets.filter(b=>b.status==='확정');if(col==='events')S.events=S.events.filter(e=>e.vis==='all');loaded.add(col);render()},err=>{loaded.add(col);fail(err)}));
   setTimeout(maybeShowCheer,2600);
   m.roster(r=>{S.members=((r&&r.members)||[]).map(x=>({...x,birth:x.bd?'2000-'+x.bd:'',noYear:true}));S.guests=(r&&r.guests)||[];render()},fail);
   setConn();render();
@@ -1037,7 +1047,7 @@ function viewHome(){
     ${ops2.map(o=>`<div class="li"><span class="dot" style="background:var(--ball)"></span><div class="grow"><div class="ttl">${h(o.court.name)} ${o.kind==='res'?'주민 우선':'일반'} 예약 오픈</div><div class="sub">${pad(o.date.getHours())}:${pad(o.date.getMinutes())}</div></div></div>`).join('')}
     ${!regLi&&!bdLi&&!evs.length&&!ops2.length&&!S.brackets.some(b=>b.cfg&&b.cfg.date===calSel)?'<div class="li muted">일정 없음</div>':''}</div></div>`;
   }
-  const legend=`<div class="legend"><span><i class="dot" style="background:var(--t-reg)"></i>정기모임</span><span><i class="dot" style="background:var(--t-bd)"></i>회원 생일</span>${EV_TYPES.filter(x=>x!=='정기모임').map(x=>`<span class="t-${x}"><i class="dot tdot"></i>${x}</span>`).join('')}<span><i class="dot" style="background:var(--ball)"></i>예약 오픈일</span></div>`;
+  const legend=`<div class="legend"><span><i class="dot" style="background:var(--t-reg)"></i>정기모임</span><span><i class="dot" style="background:var(--t-bd)"></i>회원 생일</span>${EV_TYPES.filter(x=>x!=='정기모임'&&!(MV&&x==='회의')).map(x=>`<span class="t-${x}"><i class="dot tdot"></i>${x}</span>`).join('')}<span><i class="dot" style="background:var(--ball)"></i>예약 오픈일</span></div>`;
   /* 이번 달 캘린더 (크게) + 연간 캘린더 (접기 · 펼치기, 기본 접힘) */
   const cal=`<section class="panel" id="dash-cal">${monthCal(t)}${legend}
     <details class="due-yr yr-fold" id="yr-box"${lsGet('sbpb-yr-box',false)?' open':''}><summary><h2 style="margin:0">${calYear} 연간 캘린더</h2><span class="led-tg"><span class="tg-o">펼치기</span><span class="tg-c">접기</span> <i>▾</i></span></summary>
@@ -2207,7 +2217,7 @@ function evForm(ev={}){
   <div class="grid2"><label class="f">시작일${calField(ev.date,{name:'date',required:true})}</label><label class="f">종료일 (MT 등)${calField(ev.endDate,{name:'endDate'})}</label></div>
   <div class="grid2"><label class="f">시작 시간 (선택)${timeField(ev.startTime,{name:'startTime',title:'시작 시간',clear:true})}</label><label class="f">종료 시간 (선택)${timeField(ev.endTime,{name:'endTime',title:'종료 시간',clear:true})}</label></div>
   <div class="grid2"><label class="f">장소<input class="in" name="place" value="${h(ev.place)}"></label><label class="f">담당 운영진<input class="in" name="owner" list="staffs" value="${h(ev.owner)}"><datalist id="staffs">${S.members.filter(m=>isStaff(m)).map(m=>`<option value="${h(m.name)}">`).join('')}</datalist></label></div>
-  <div class="grid2" id="gen-fields"${ev.type==='개인대회'?' hidden':''}><label class="f">예산 (원)<input class="in" type="number" name="budget" value="${h(ev.budget)}"></label><label class="f">예상 인원<input class="in" type="number" name="headcount" value="${h(ev.headcount)}"></label></div>
+  <div class="grid2" id="gen-fields"${ev.type==='개인대회'||ev.type==='회의'?' hidden':''}><label class="f">예산 (원)<input class="in" type="number" name="budget" value="${h(ev.budget)}"></label><label class="f">예상 인원<input class="in" type="number" name="headcount" value="${h(ev.headcount)}"></label></div>
   <div class="f" id="conf-fields" data-px="cfx"${ev.type==='개인대회'?' hidden':''}><span>확정 인원 <b class="num" id="cf-n" style="color:var(--court)">${(ev.confirmed||[]).length+(ev.confirmedExtra||[]).length}명</b> <span style="font-weight:500">(참석 확정된 멤버 선택 · + 로 게스트 추가)</span></span><input type="hidden" name="cfx" value="${h(JSON.stringify(ev.confirmedExtra||[]))}"><div class="cbchips cf-chips">${(()=>{const cf=ev.confirmed||[];const list=byName(activeMembers());cf.forEach(id=>{if(!list.some(m=>m.id===id)){const m=memberById(id);if(m)list.push(m)}});return list.map(m=>`<label><input type="checkbox" name="cf_${m.id}"${cf.includes(m.id)?' checked':''}>${h(m.name)}</label>`).join('')})()}${(ev.confirmedExtra||[]).map(cfxChip).join('')}<button type="button" class="cf-add" data-act="cf-add" aria-label="게스트 추가">+</button></div></div>
   <fieldset class="fs" id="tour-fields"${ev.type==='개인대회'?'':' hidden'}><legend>개인 대회 출전 정보</legend>
     <div class="grid2"><label class="f">부문<input class="in" name="division" list="divs" value="${h(ev.division)}" placeholder="예: 신인부, 개나리부"></label>
@@ -2228,7 +2238,7 @@ const byName=list=>list.slice().sort((x,y)=>(x.name||'').localeCompare(y.name||'
 document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ent;if(!id)return;const ch=document.querySelector(`#mform input[data-ch="${id}"]`);if(!ch)return;ch.disabled=e.target.checked;if(e.target.checked)ch.checked=false;ch.closest('label').classList.toggle('off',e.target.checked)});
 const RESULTS=['대기','우승','준우승','3위','4강','8강','16강','32강','본선 진출','예선','기권'];
 const resultCls=r=>r==='우승'?'win':['준우승','3위','4강'].includes(r)?'podium':'';
-document.addEventListener('change',e=>{if(e.target.name==='type'&&e.target.closest('#mform')){const t=e.target.value==='개인대회';const f=$('#tour-fields');if(f)f.hidden=!t;const g=$('#gen-fields');if(g)g.hidden=t;const cf=$('#conf-fields');if(cf)cf.hidden=t}});
+document.addEventListener('change',e=>{if(e.target.name==='type'&&e.target.closest('#mform')){const t=e.target.value==='개인대회';const f=$('#tour-fields');if(f)f.hidden=!t;const g=$('#gen-fields');if(g)g.hidden=t||e.target.value==='회의';const cf=$('#conf-fields');if(cf)cf.hidden=t}});
 /* confirmed attendees beyond members: registered guests ("g:<id>") or a typed name ("n:<name>") */
 const cfxName=x=>x.startsWith('g:')?((S.guests.find(g=>g.id===x.slice(2))||{}).name||'(삭제된 게스트)'):x.slice(2);
 const cfxChip=x=>`<span class="cfx" data-x="${h(x)}">${h(cfxName(x))}<i>게스트</i><button type="button" data-act="cf-x-del" aria-label="빼기">×</button></span>`;
@@ -2794,7 +2804,7 @@ function viewEvents(){
     right=`<section class="panel t-${h(ev.type)}" id="evdetail"><button type="button" class="btn ev-edit-corner" data-act="ev-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>수정</button><div class="evhead" data-act="memo-toggle" role="button" tabindex="0" aria-expanded="${memoOpen}" title="${memoOpen?'메모 접기':'메모 펼치기'}"><div><span class="chip ttag">${isT?'개인 대회':h(ev.type)}</span> <span class="chip">${h(ev.status)}</span><h2 style="margin-top:6px">${h(ev.title)}</h2>
       ${ev.status==='취소'&&ev.cancelReason?`<div class="small" style="margin-top:6px;color:var(--muted)">취소 사유: <b>${h(ev.cancelReason)}</b>${ev.cancelNote?' · '+h(ev.cancelNote):''}</div>`:''}<div class="meta-row"><span>${fmtFull(ev.date)}${ev.endDate?' – '+fmtFull(ev.endDate):''}${evTime(ev)?' '+evTime(ev):''}</span>${ev.place?`<span>장소 ${h(ev.place)}</span>`:''}${ev.owner&&!MV?`<span>담당 ${h(ev.owner)}</span>`:''}${ev.headcount?`<span>${h(ev.headcount)}명 예상</span>`:''}${(ev.confirmed||[]).length+(ev.confirmedExtra||[]).length?`<span>${(ev.confirmed||[]).length+(ev.confirmedExtra||[]).length}명 확정</span>`:''}${ev.budget&&!MV?`<span>예산 ${Number(ev.budget).toLocaleString()}원</span>`:''}${(()=>{const s=ledSum(ev.id);return s.es.length?`<span><a href="#money" data-act="led-go" data-id="${ev.id}">정산 지출 ${won(s.out)}${s.inc?' · 수입 '+won(s.inc):''}</a></span>`:''})()}</div>${(ev.confirmed||[]).length+(ev.confirmedExtra||[]).length&&ev.type!=='개인대회'?`<div class="conf-line"><b>확정</b>${byName((ev.confirmed||[]).map(id=>({id,name:nameOf(id)}))).map(m=>`<span>${h(m.name)}</span>`).join('')}${(ev.confirmedExtra||[]).map(x=>`<span class="ex">${h(cfxName(x))}<i>G</i></span>`).join('')}</div>`:''}</div>
       <div class="row">${ev.date&&diffDays(ev.date)>=0?`<span class="dday" style="font-size:26px;color:var(--tc)">${ddayLabel(ev.date)}</span>`:''}</div></div>
-      ${tour}${evGames(ev)}<details class="memo-fold" id="memo-fold"${memoOpen?' open':''}><summary><span>메모 <b class="num">${notes.length}</b>${ev.desc?' · 개요':''}</span><span class="small muted">${memoOpen?'접기':'펼치기'}</span></summary>
+      ${tour}${meetBox(ev)}${evGames(ev)}<details class="memo-fold" id="memo-fold"${memoOpen?' open':''}><summary><span>메모 <b class="num">${notes.length}</b>${ev.desc?' · 개요':''}</span><span class="small muted">${memoOpen?'접기':'펼치기'}</span></summary>
       ${ev.desc?`<p style="white-space:pre-wrap;margin:12px 0 14px">${h(ev.desc)}</p>`:'<div style="height:12px"></div>'}
       <div class="composer"><textarea class="in" id="note-text" placeholder="회의 내용, 할 일, 아이디어 메모" data-notedraft="1">${h(draftTxt)}</textarea>
         <div style="display:flex;flex-direction:column;gap:8px"><div class="swatches">${Object.entries(NOTE_KIND).map(([c,k])=>`<button class="sw nc-${c}" data-act="note-color" data-c="${c}" aria-pressed="${noteColor===c}" title="${k}" aria-label="${k}"></button>`).join('')}</div><button class="btn pri" data-act="note-add">메모 붙이기</button></div></div>
@@ -3097,6 +3107,23 @@ ACT['ball-add']=t=>{const k=t.dataset.k;openModal(BALL_T[k],ballForm(k),async fd
 ACT['ball-edit']=t=>{const b=(S.balls||[]).find(x=>x.id===t.dataset.id);if(!b)return;
   openModal(BALL_T[b.kind]+' 수정',ballForm(b.kind,b),async fd=>{const {id,...rest}=b;await put('balls',b.id,{...rest,...ballFromFd(b.kind,fd)});toast('수정 완료');render()},`<button type="button" class="btn danger" data-act="ball-del" data-id="${b.id}">삭제</button>`)};
 ACT['ball-del']=async t=>{if(!await askDel('공 재고 기록'))return;await del('balls',t.dataset.id);closeModal();toast('기록 삭제');render()};
+/* 구글 연동 (공용 구글 계정 Apps Script → gsync, 운영진 전용 · 회원 읽기 차단) */
+const gsOf=id=>(S.gsync||[]).find(x=>x.id===id);
+const gDoc=u=>{const v=safeUrl(u);return /^https:\/\/docs\.google\.com\//.test(v)?v:''};/* 보안: 구글 문서 주소만 링크 */
+const gsAt=t=>{const d=new Date(Number(t)||0);return t?`${d.getMonth()+1}.${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`:''};
+const gOpen=(u,l)=>u?`<a class="btn sm" href="${h(u)}" target="_blank" rel="noopener noreferrer">${l}</a>`:'';
+function gLedgerHtml(){const g=gsOf('ledger');
+  if(!g)return `<section class="panel gled"><div class="panel-h"><div><h2>회계장부</h2><div class="small muted">구글 시트 연동 전 · 공용 계정 동기화 설정 후 자동 표시</div></div></div></section>`;
+  const mo=Number(String(g.month||'').split('-')[1])||'';const n=v=>Number(v)||0;const bal=n(g.balance);
+  const rows=(g.recent||[]).slice(0,5).map(r=>`<div class="gl-row"><span class="gl-d num">${h(fmtD(r.date)||r.date||'')}</span><span class="gl-t">${h(r.item||'–')}${r.memo?`<span class="muted small">${h(r.memo)}</span>`:''}</span><span class="num ${r.kind==='in'?'inc':'out'}">${r.kind==='in'?'+':'-'}${won(n(r.amount))}</span></div>`).join('')||'<div class="muted small">기록 없음</div>';
+  return `<section class="panel gled"><div class="panel-h"><div><h2>회계장부</h2><div class="small muted">구글 시트 기준${g.syncedAt?` · ${gsAt(g.syncedAt)} 동기화`:''}</div></div>${gOpen(gDoc(g.url),'회계장부 열기')}</div>
+    ${g.error?`<div class="need warn">동기화 오류 · ${h(g.error)}</div>`:''}
+    <div class="led-kpi bank-kpi gl-kpi"><div class="bal"><span>현재 잔액</span><b class="num${bal<0?' neg':''}">${won(bal)}</b></div><div><span>${mo}월 수입</span><b class="num inc">+${won(n(g.monthIn))}</b></div><div><span>${mo}월 지출</span><b class="num out">-${won(n(g.monthOut))}</b></div></div>
+    <h3 class="bk-h" style="margin-top:16px">최근 내역</h3><div class="gl-list">${rows}</div></section>`}
+function meetBox(ev){if(ev.type!=='회의'||MV)return '';const g=gsOf('meet_'+ev.id);const u=g&&gDoc(g.url);
+  if(!u)return `<div class="gdoc"><div class="gdoc-h"><b>회의록</b></div><p class="muted small">구글 독스 회의록 자동 생성 대기 (등록 후 최대 5분)</p></div>`;
+  const t=String(g.text||'').trim();
+  return `<div class="gdoc"><div class="gdoc-h"><b>회의록</b>${g.syncedAt?`<span class="small muted">${gsAt(g.syncedAt)} 동기화</span>`:''}${gOpen(u,'구글 독스에서 열기')}</div>${t?`<div class="gdoc-body">${h(t)}</div>`:'<p class="muted small">작성된 내용 없음</p>'}</div>`}
 function viewMoney(){
   const Y=monY,M=monM;const cfg=duesCfg();const fee=Number(cfg.fee)||0;const ppl=duesPeople(Y);
   // ----- dues: month -----
@@ -3118,7 +3145,7 @@ function viewMoney(){
     <div class="xwrap"><table class="dtbl"><thead><tr><th>이름</th>${Array.from({length:12},(_,i)=>`<td class="${i+1===M?'cur':''}">${i+1}</td>`).join('')}<td>횟수</td><td>금액</td></tr></thead><tbody>${yRows}</tbody>
     <tfoot><tr><th>합계</th>${colSum.map((n,i)=>`<td class="num${i+1===M?' cur':''}">${n||''}</td>`).join('')}<td class="num">${yTot}</td><td class="num">${fee?won(yTot*fee):'–'}</td></tr></tfoot></table></div></details></section>`;
   // ----- event ledger (accordion + editable sheet) -----
-  const evs=S.events.filter(e=>(e.date||'').startsWith(String(Y))&&(e.type!=='개인대회'||ledSum(e.id).es.length)).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
+  const evs=S.events.filter(e=>(e.date||'').startsWith(String(Y))&&(!['개인대회','회의'].includes(e.type)||ledSum(e.id).es.length)).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
   if(ledOpen===null&&S.ledger.length){const f=evs.find(e=>ledSum(e.id).es.length);if(f)ledOpen=new Set([f.id])}
   const acc=(id,title,sub)=>{const s=ledSum(id);const open=!!ledOpen&&ledOpen.has(id);const ev=id?S.events.find(e=>e.id===id):null;const head=Number(ev&&ev.headcount)||0;
     const rows=(s.es.length?s.es.slice().sort((x,y)=>(x.createdAt||0)-(y.createdAt||0)):RO?[]:[{id:'new:'+(id||'gen'),draft:true,eventId:id,kind:'out',date:ev&&ev.date?ev.date:ymd(today0())}]).map(ledRow).join('');
@@ -3138,7 +3165,7 @@ function viewMoney(){
     <div class="xwrap"><table class="tbl ytbl"><thead><tr><th>분기</th><th>청구 회차</th><th>차감 (대체일 미사용)</th><th>대기 (예정·대체일 미정)</th><th>청구 금액</th><th>예상 금액</th><th>납부</th></tr></thead><tbody>${[0,1,2,3].map(q=>{const ms=by.slice(q*3,q*3+3);const t=k=>ms.reduce((n,o)=>n+o[k],0);return `<tr><td>${q+1}분기 <span class="muted small">${q*3+1}–${q*3+3}월</span></td><td class="num">${t('charge')}</td><td class="num${t('deduct')?'':' muted'}">${t('deduct')||'–'}</td><td class="num${t('pending')?'':' muted'}">${t('pending')||'–'}</td><td class="num">${rfee?won(t('charge')*rfee):'–'}</td><td class="num muted">${rfee?won((t('charge')+t('pending'))*rfee):'–'}</td><td>${(()=>{const pd=S.ledger.find(x=>x.rentQ===`${Y}-${q+1}`);if(pd)return `<span class="chip ok">납부 ${won(pd.amount)}</span>`;const amt=t('charge')*rfee;return RO||!amt?'<span class="muted small">–</span>':`<button class="btn sm" data-act="rent-pay" data-y="${Y}" data-q="${q+1}" data-amt="${amt}">납부 기록</button>`})()}</td></tr>`}).join('')}</tbody></table></div>
     <p class="small muted" style="margin:8px 0 0;line-height:1.6">청구: 사용 · 우천 취소 · 클럽 사정 취소(행사 대체·기타) · 미진행 · 코트 측 취소 후 대체일 사용. 차감: 코트 측 취소 후 대체일 미사용(비용 없음). 대기: 예정 회차 및 대체일 미정·예정 회차</p></section>`;
   return `<div class="page-head"><div><h1>정산</h1><p>월 회비 납부 · 행사 비용 · 정기대관 분기 정산 · 공 재고</p></div><div class="row"><button class="btn sm" data-act="mon-y" data-v="-1" aria-label="이전 해">‹</button><b class="num" style="font-size:16px">${Y}년</b><button class="btn sm" data-act="mon-y" data-v="1" aria-label="다음 해">›</button></div></div>
-  ${bankHtml(Y)}${dues}${ledger}${quarter}${ballsHtml(Y)}`;
+  ${gLedgerHtml()}${bankHtml(Y)}${dues}${ledger}${quarter}${ballsHtml(Y)}`;
 }
 ACT['mon-y']=t=>{monY+=+t.dataset.v;render()};
 ACT['mon-m']=t=>{monM=+t.dataset.v;render();const l=$('.due-top');l&&l.scrollIntoView({behavior:'smooth',block:'start'})};
