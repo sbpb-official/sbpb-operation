@@ -1492,3 +1492,4 @@ a.btn.c-go{text-align:center;text-decoration:none;min-height:44px;display:flex;a
 .gd-li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px;padding:2px 0 2px calc(var(--lv,0) * 24px);overflow-wrap:anywhere}
 .gd-m{color:var(--muted);font-variant-numeric:tabular-nums}
 .gd-p{margin:0 0 8px}
+.gdoc .guide{margin:12px 0}

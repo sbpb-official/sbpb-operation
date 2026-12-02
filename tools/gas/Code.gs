@@ -140,8 +140,14 @@ function syncMeetings_(force) {
   let made = 0, upd = 0, gone = 0;
   let roster = null;
   const nameOf = id => {
-    if (!roster) { roster = {}; const r = fsGet_('pub/roster'); ((r && r.members) || []).forEach(m => roster[m.id] = m.name); }
+    if (!roster) { roster = {}; const r = fsGet_('pub/roster'); ((r && r.members) || []).concat((r && r.guests) || []).forEach(m => roster[m.id] = m.name); }
     return roster[id] || '';
+  };
+  // 일정(일시 · 장소 · 참여자)은 앱이 원본
+  const hdrOf = ev => {
+    const time = [ev.startTime, ev.endTime].filter(Boolean).join('–');
+    const ex = (ev.confirmedExtra || []).map(x => String(x).startsWith('g:') ? nameOf(String(x).slice(2)) : String(x).startsWith('n:') ? String(x).slice(2) : '');
+    return { '일시': [ev.date, time].filter(Boolean).join(' '), '장소': ev.place || '', '참석': (ev.confirmed || []).map(nameOf).concat(ex).filter(Boolean).join(', ') };
   };
   for (const ev of evs) {
     const g = have[ev.id]; delete have[ev.id];
@@ -150,26 +156,54 @@ function syncMeetings_(force) {
       if (ev.status === '취소' || !tpl) continue;
       const copy = tpl.makeCopy(name, folder);
       const doc = DocumentApp.openById(copy.getId()); const body = doc.getBody();
-      const time = [ev.startTime, ev.endTime].filter(Boolean).join('–');
-      const who = (ev.confirmed || []).map(nameOf).filter(Boolean).join(', ');
-      const fill = { '제목': '', '일시': [ev.date, time].filter(Boolean).join(' '), '장소': ev.place || '', '참석': who };
+      const hv = hdrOf(ev);
+      const fill = { '제목': '', ...hv };
       Object.keys(fill).forEach(k => body.replaceText('\\{\\{' + k + '\\}\\}', String(fill[k]).replace(/[\\$]/g, '\\$&')));
       doc.saveAndClose();
-      fsWrite_('gsync/meet_' + ev.id, { kind: 'meeting', eventId: ev.id, docId: copy.getId(), url: copy.getUrl(), title: name, text: exportText_(copy.getId()), blocks: docBlocks_(copy.getId()), docUpdatedAt: copy.getLastUpdated().getTime(), syncedAt: Date.now() });
+      fsWrite_('gsync/meet_' + ev.id, { kind: 'meeting', eventId: ev.id, docId: copy.getId(), url: copy.getUrl(), title: name, hdr: JSON.stringify(hv), text: exportText_(copy.getId()), blocks: docBlocks_(copy.getId()), docUpdatedAt: copy.getLastUpdated().getTime(), syncedAt: Date.now() });
       made++; continue;
     }
     let f; try { f = DriveApp.getFileById(g.docId); if (f.isTrashed()) f = null; } catch (e) { f = null; }
     if (!f) { fsWrite_('gsync/meet_' + ev.id, { ...g, url: '', text: '', docId: '', syncedAt: Date.now() }); continue; } // 문서가 지워지면 다음 실행 때 새로 만듦
     if (g.title === f.getName() && name !== f.getName()) f.setName(name); // 앱에서 제목 · 날짜를 바꾸면 문서 이름도 맞춤 (직접 바꾼 이름은 유지)
-    const mod = f.getLastUpdated().getTime();
-    if (force || mod > (g.docUpdatedAt || 0) || f.getName() !== g.title) {
-      fsWrite_('gsync/meet_' + ev.id, { ...g, title: f.getName(), url: f.getUrl(), text: exportText_(g.docId), blocks: docBlocks_(g.docId), docUpdatedAt: mod, syncedAt: Date.now() });
+    const hv = hdrOf(ev), hj = JSON.stringify(hv);
+    let mod = f.getLastUpdated().getTime();
+    const docChanged = mod > (g.docUpdatedAt || 0);
+    // 앱 일정이 바뀌었거나 문서가 수정되면 표의 일시 · 장소 · 참여자 칸을 앱 값으로 맞춤
+    if ((hj !== g.hdr || docChanged || force) && fillHeader_(g.docId, hv)) mod = Date.now();
+    if (force || docChanged || hj !== g.hdr || f.getName() !== g.title) {
+      fsWrite_('gsync/meet_' + ev.id, { ...g, hdr: hj, title: f.getName(), url: f.getUrl(), text: exportText_(g.docId), blocks: docBlocks_(g.docId), docUpdatedAt: mod, syncedAt: Date.now() });
       upd++;
     }
   }
   // 앱에서 지워진 회의: 연동 기록만 삭제 (드라이브 문서는 보관)
   Object.keys(have).forEach(id => { fsDelete_('gsync/meet_' + id); gone++; });
   return `회의록 생성 ${made} · 갱신 ${upd}${gone ? ' · 정리 ' + gone : ''}${tpl ? '' : ` · '${MEET.template}' 문서 없음`}`;
+}
+// 표에서 항목 이름 칸 옆의 값 칸을 찾아 앱 값으로 고침 (다를 때만). 바뀌면 true
+const HDR_LABELS = { '날짜 및 시간': '일시', '일시': '일시', '날짜': '일시', '장소': '장소', '참여자': '참석', '참석자': '참석', '참석': '참석' };
+function fillHeader_(docId, hv) {
+  const doc = DocumentApp.openById(docId); const body = doc.getBody(); let changed = false;
+  const T = DocumentApp.ElementType;
+  for (let i = 0; i < body.getNumChildren(); i++) {
+    const el = body.getChild(i); if (el.getType() !== T.TABLE) continue;
+    const tb = el.asTable();
+    for (let r = 0; r < tb.getNumRows(); r++) {
+      const row = tb.getRow(r); const cells = [];
+      for (let c = 0; c < row.getNumCells(); c++) { const cell = row.getCell(c); if (cell.getColSpan() !== 0) cells.push(cell); }
+      for (let c = 0; c + 1 < cells.length; c += 2) {
+        const key = HDR_LABELS[cells[c].getText().trim()]; if (!key) continue;
+        const cell = cells[c + 1]; const want = String(hv[key] || '');
+        if (cell.getText().trim() === want) continue;
+        while (cell.getNumChildren() > 1) cell.removeChild(cell.getChild(cell.getNumChildren() - 1));
+        const p = cell.getChild(0);
+        if (p.getType() === T.PARAGRAPH) p.asParagraph().setText(want); else cell.setText(want);
+        changed = true;
+      }
+    }
+  }
+  doc.saveAndClose();
+  return changed;
 }
 // 파일명: yymmdd_회의록_주요안건 (주요안건 = 앱 이벤트 제목)
 function docName_(ev) {

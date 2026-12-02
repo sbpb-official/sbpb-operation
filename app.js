@@ -120,7 +120,7 @@ const NEWS=[
   {id:'2026-12-02',v:'1.17',date:'2026-12-02',items:[
     {k:'gsync-sec',t:'보안 · 구글 연동 데이터 운영진 전용 저장 (회원 읽기 차단 · 구글 문서 주소만 링크 허용)'},
     {k:'meetvis',t:'보안 · 회의 일정 회원 화면 비공개 처리 (서버 규칙 적용)'},
-    {k:'meetdoc',t:'이벤트 회의 종류 추가 (구글 독스 회의록 자동 생성 · 파일명 yymmdd_회의록_주요안건 · 회의록 본문 동기화 · 표 항목 · 번호 목록 구조 반영 · 운영진 전용)'},
+    {k:'meetdoc',t:'이벤트 회의 종류 추가 (구글 독스 회의록 자동 생성 · 파일명 yymmdd_회의록_주요안건 · 회의록 본문 동기화 · 표 항목 · 번호 목록 구조 반영 · 일시 · 장소 · 참여자 앱 기준 자동 반영 · 운영진 전용)'},
     {k:'gledger',t:'정산 탭 회계장부 섹션 추가 (구글 시트 연동 · 현재 잔액 · 이번 달 수입 · 지출 · 최근 내역)'},
     {k:'mustopp',t:'필수 페어 상대편 지정 추가 (선택 입력 · 지정 시 해당 두 사람과 대결 배정)'},
     {k:'mustpair',t:'대진표 필수 페어 추가 (참석자 · 두 사람 같은 팀 최소 1타임 · 최우선 조건 · 조건 검증 1번)'},
@@ -3123,7 +3123,7 @@ function gLedgerHtml(){const g=gsOf('ledger');
 function meetBox(ev){if(ev.type!=='회의'||MV)return '';const g=gsOf('meet_'+ev.id);const u=g&&gDoc(g.url);
   if(!u)return `<div class="gdoc"><div class="gdoc-h"><b>회의록</b></div><p class="muted small">구글 독스 회의록 자동 생성 대기 (등록 후 최대 5분)</p></div>`;
   const t=String(g.text||'').trim();
-  return `<div class="gdoc"><div class="gdoc-h"><b>회의록</b>${g.syncedAt?`<span class="small muted">${gsAt(g.syncedAt)} 동기화</span>`:''}${gOpen(u,'구글 독스에서 열기')}</div>${Array.isArray(g.blocks)&&g.blocks.length?gBlocks(g.blocks):t?`<div class="gdoc-body">${h(t)}</div>`:'<p class="muted small">작성된 내용 없음</p>'}</div>`}
+  return `<div class="gdoc"><div class="gdoc-h"><b>회의록</b>${g.syncedAt?`<span class="small muted">${gsAt(g.syncedAt)} 동기화</span>`:''}${gOpen(u,'구글 독스에서 열기')}</div>${guide('일시 · 장소 · 참여자는 이벤트 수정에서 변경 · 회의주제 · 회의내용은 구글 독스에서 작성')}${Array.isArray(g.blocks)&&g.blocks.length?gBlocks(g.blocks):t?`<div class="gdoc-body">${h(t)}</div>`:'<p class="muted small">작성된 내용 없음</p>'}</div>`}
 /* 회의록 문서 구조 표시: 표 항목(kv) · 제목 줄(h) · 번호 목록(li) · 문단(p) */
 function gBlocks(bs){let o='',kv='';const flush=()=>{if(kv){o+=`<dl class="gd-kv">${kv}</dl>`;kv=''}};
   bs.forEach(b=>{if(!b||typeof b!=='object')return;const x=String(b.x||'');
