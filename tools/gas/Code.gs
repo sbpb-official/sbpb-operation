@@ -145,14 +145,14 @@ function syncMeetings_(force) {
   };
   for (const ev of evs) {
     const g = have[ev.id]; delete have[ev.id];
-    const name = `${ev.date || ''} ${ev.title || '회의'}`.trim();
+    const name = docName_(ev);
     if (!g || !g.docId) {
       if (ev.status === '취소' || !tpl) continue;
       const copy = tpl.makeCopy(name, folder);
       const doc = DocumentApp.openById(copy.getId()); const body = doc.getBody();
       const time = [ev.startTime, ev.endTime].filter(Boolean).join('–');
       const who = (ev.confirmed || []).map(nameOf).filter(Boolean).join(', ');
-      const fill = { '제목': ev.title || '회의', '일시': [ev.date, time].filter(Boolean).join(' '), '장소': ev.place || '', '참석': who };
+      const fill = { '제목': '', '일시': [ev.date, time].filter(Boolean).join(' '), '장소': ev.place || '', '참석': who };
       Object.keys(fill).forEach(k => body.replaceText('\\{\\{' + k + '\\}\\}', String(fill[k]).replace(/[\\$]/g, '\\$&')));
       doc.saveAndClose();
       fsWrite_('gsync/meet_' + ev.id, { kind: 'meeting', eventId: ev.id, docId: copy.getId(), url: copy.getUrl(), title: name, text: exportText_(copy.getId()), docUpdatedAt: copy.getLastUpdated().getTime(), syncedAt: Date.now() });
@@ -170,6 +170,11 @@ function syncMeetings_(force) {
   // 앱에서 지워진 회의: 연동 기록만 삭제 (드라이브 문서는 보관)
   Object.keys(have).forEach(id => { fsDelete_('gsync/meet_' + id); gone++; });
   return `회의록 생성 ${made} · 갱신 ${upd}${gone ? ' · 정리 ' + gone : ''}${tpl ? '' : ` · '${MEET.template}' 문서 없음`}`;
+}
+// 파일명: yymmdd_회의록_주요안건 (주요안건 = 앱 이벤트 제목)
+function docName_(ev) {
+  const d = String(ev.date || '').replace(/-/g, '').slice(2);
+  return [d, '회의록', String(ev.title || '').replace(/[\\/]/g, ' ').trim()].filter(Boolean).join('_');
 }
 function exportText_(id) {
   const r = UrlFetchApp.fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text/plain`,
