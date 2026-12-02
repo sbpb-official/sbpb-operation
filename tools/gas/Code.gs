@@ -30,7 +30,7 @@ const LEDGER = {
 const MEET = {
   type: '회의',                  // 앱 이벤트 종류
   folder: '01. 회의록',          // 회의록이 만들어질 폴더 (공용 폴더 바로 아래)
-  template: '회의록 서식',       // 서식 문서 이름 (공용 폴더 바로 아래)
+  template: '회의록 서식',       // 서식 문서 이름 (회의록 폴더 또는 공용 폴더 안)
   maxText: 30000,                // 앱에 보낼 회의록 본문 최대 글자 수
 };
 const FB = {
@@ -132,8 +132,8 @@ function reportLedgerError_(e) {
 function syncMeetings_(force) {
   const root = rootFolder_();
   const folder = childFolder_(root, MEET.folder);
-  const tplIt = root.getFilesByName(MEET.template);
-  const tpl = tplIt.hasNext() ? tplIt.next() : null;
+  const tplIt = folder.getFilesByName(MEET.template), tplIt2 = root.getFilesByName(MEET.template); // 서식: 회의록 폴더 또는 공용 폴더
+  const tpl = tplIt.hasNext() ? tplIt.next() : tplIt2.hasNext() ? tplIt2.next() : null;
   const evs = fsQuery_('events', 'type', MEET.type);
   const have = {};
   fsList_('gsync').forEach(g => { if (g.kind === 'meeting' && g.eventId) have[g.eventId] = g; });
