@@ -1462,3 +1462,9 @@ a.btn.c-go{text-align:center;text-decoration:none;min-height:44px;display:flex;a
 .av-quick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .nm.away{opacity:.75}.nm.away em{font-style:normal;font-size:10px;font-weight:700;margin-left:4px;padding:1px 5px;border-radius:999px;background:#F6E0C4;color:#6B3F00}
 .exporting .nm{padding-left:0!important;padding-right:0!important}
+/* 필수 페어 */
+.must{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.must-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.must-h .btn{margin-left:auto}
+.must-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.must-chip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 4px 0 12px;border-radius:999px;border:1px solid var(--court);background:color-mix(in srgb,var(--court) 10%,var(--surface));font-size:13px;font-weight:600}
+.must-chip button{width:28px;height:28px;border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;border-radius:50%}

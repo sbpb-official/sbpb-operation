@@ -115,6 +115,9 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2026-12-02',v:'1.17',date:'2026-12-02',items:[
+    {k:'mustpair',t:'대진표 필수 페어 추가 (참석자 · 두 사람 같은 팀 최소 1타임 · 최우선 조건 · 조건 검증 1번)'},
+  ]},
   {id:'2026-11-30',v:'1.16',date:'2026-11-30',items:[
     {k:'tierfix',t:'대진 생성 레벨 기준 수정 (별표 레벨 우선 · 티어리스트는 같은 별표 레벨 안에서만 소수점 보정 · 팀 실력 균형 검증은 별표 레벨 기준)'},
   ]},
@@ -1504,7 +1507,7 @@ function recentPairWeight(before){const B=pastBrackets().filter(b=>b.cfg.date<be
 /* 한 팀이 상위끼리 · 하위끼리 모두 앞서면 우위 */
 const dominates=(x,y)=>{const A=x.slice().sort((p,q)=>q-p),B=y.slice().sort((p,q)=>q-p);return (A[0]>B[0]+1e-9&&A[1]>B[1]+1e-9)||(B[0]>A[0]+1e-9&&B[1]>A[1]+1e-9)};
 /* 대진 조건 검증: 번호 = 우선순위 (모두 지킬 수 없으면 앞 번호 우선) */
-const DC_ITEMS=[['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 별표 레벨 차 0.5 이하 (티어리스트 미반영)'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하']];
+const DC_ITEMS=[['필수 페어','등록한 두 사람 같은 팀으로 최소 1타임 (등록 없으면 해당 없음)'],['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 별표 레벨 차 0.5 이하 (티어리스트 미반영)'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하']];
 /* 추가 조건 (필수 조건 다음 순위): 상하위 우위 금지 · 같은 레벨은 티어리스트 순위로 판단 */
 const DC_EXTRA=['상하위 우위 금지','한 팀이 상위 멤버끼리 · 하위 멤버끼리 모두 앞서는 편성 지양 (같은 레벨은 티어리스트 순위로 판단)'];
 function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].level:3;const sv=k=>P[k]?(P[k].star!=null?P[k].star:P[k].level):3;const rounds=d.rounds||[];
@@ -1524,7 +1527,10 @@ function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].
   const spread=lim?(devBad.length?2:0):(gv.length?Math.max(...gv)-Math.min(...gv):0);
   const both=keys.some(k=>P[k].gender==='F')&&keys.some(k=>P[k].gender!=='F');const noMix=both?keys.filter(k=>!mix[k]).map(nm):[];
   const over=Object.entries(pairs).filter(([,v])=>v>2).map(([q,v])=>q.split('|').map(nm).join('·')+` ${v}회`);
-  const res=[[lim?devBad.length:(spread>1?spread-1:0),lim?(devBad.length?'참석 시간 기준 편차: '+devBad.map(k=>`${nm(k)} ${games[k]}경기 (기대 ${(rate*avc(k)).toFixed(1)})`).join(', '):''):(spread>1?`최대 ${Math.max(...gv)}경기 · 최소 ${Math.min(...gv)}경기`:'')],[avgBad.length,avgBad.join(', ')],[consec.length,consec.join(', ')],[noMix.length,noMix.length?'혼복 미참여: '+noMix.join(', '):''],[over.length,over.join(', ')],[dom.length,dom.join(', ')]];
+  /* 0. 필수 페어: 같은 팀으로 1타임 이상 */
+  const mp={};rounds.forEach(R=>(R.matches||[]).forEach(m=>{if(!m)return;[m.a,m.b].forEach(t=>{if(t&&t[0]&&t[1])mp[pk(t[0],t[1])]=1})}));
+  const mustMiss=(d.must||[]).filter(x=>x&&P[x.a]&&P[x.b]&&!mp[pk(x.a,x.b)]).map(x=>`${nm(x.a)} & ${nm(x.b)}`);
+  const res=[[mustMiss.length,mustMiss.length?'미배정: '+mustMiss.join(', '):''],[lim?devBad.length:(spread>1?spread-1:0),lim?(devBad.length?'참석 시간 기준 편차: '+devBad.map(k=>`${nm(k)} ${games[k]}경기 (기대 ${(rate*avc(k)).toFixed(1)})`).join(', '):''):(spread>1?`최대 ${Math.max(...gv)}경기 · 최소 ${Math.min(...gv)}경기`:'')],[avgBad.length,avgBad.join(', ')],[consec.length,consec.join(', ')],[noMix.length,noMix.length?'혼복 미참여: '+noMix.join(', '):''],[over.length,over.join(', ')],[dom.length,dom.join(', ')]];
   return {key:res.map(r=>r[0]),items:res}}
 /* 조건 검증 미충족 위치: 경기 칸 · 이름 (화면 전용, 이미지 다운로드에는 미반영) */
 function posterMarks(d){const P={};Object.entries(d.players||{}).forEach(([k,p])=>{const sr=starOf(k,p);P[k]={...p,star:sr,level:p.guest?sr:tierLv(k,sr)}});
@@ -1556,8 +1562,12 @@ function generate(){
   const courts=cfg.courtList,C=courts.length,R=roundsOf(cfg);
   /* 참석 시간 제한 (늦참 · 조퇴): 시간 밖 타임은 배정 안 함 · 경기 수는 참석 타임에 비례 */
   const AV=avOf(cfg,R);pool.forEach(p=>{if(AV[p.key])P[p.key].av=AV[p.key]});const av=(k,r)=>avIn(AV[k],r);const avN=k=>avCount(AV[k],R);
+  const MUST=mustList().filter(([a,b])=>P[a]&&P[b]);
   const once=TRIES=>{
   const st={};pool.forEach(p=>st[p.key]={games:0,bench:0,last:null});
+  /* 필수 페어: 두 사람 모두 참석하는 타임 중 하나를 무작위로 정해 그 타임에 같은 팀으로 (한 사람이 같은 타임 두 페어에 겹치지 않게) */
+  const forced={};MUST.forEach(([a,b])=>{const ok=shuffle([...Array(R).keys()].filter(r=>av(a,r)&&av(b,r)&&!(forced[r]||[]).some(q=>q.includes(a)||q.includes(b))));if(ok.length)(forced[ok[0]]=forced[ok[0]]||[]).push([a,b])});
+  const pk2=(x,y)=>x<y?x+'|'+y:y+'|'+x;
   const mixN={};pool.forEach(p=>mixN[p.key]=0);
   const partner={},opp={};const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
   /* 최근에 많이 붙은 페어는 약하게 피함: 팀당 최대 0.9점 (실력 차 0.5 = 2점보다 작게 → 실력 밸런스가 항상 우선) */
@@ -1568,12 +1578,13 @@ function generate(){
   for(let r=0;r<R;r++){
     const poolR=pool.filter(p=>av(p.key,r)),away=pool.filter(p=>!av(p.key,r)).map(p=>p.key);
     const nC=Math.min(C,Math.floor(poolR.length/4)),N=nC*4;
-    const order=shuffle(poolR.slice()).sort((a,b)=>(st[a.key].games/avN(a.key)-st[b.key].games/avN(b.key))||(st[b.key].bench-st[a.key].bench));
+    const FR=forced[r]||[];const fk=new Set(FR.flat());const FP=new Set(FR.map(([a,b])=>pk2(a,b)));
+    const order=shuffle(poolR.slice()).sort((a,b)=>(fk.has(b.key)-fk.has(a.key))||(st[a.key].games/avN(a.key)-st[b.key].games/avN(b.key))||(st[b.key].bench-st[a.key].bench));
     let play=order.slice(0,N),rest=order.slice(N);
     if(TM){const t0=order.filter(p=>TM[p.key]===0),t1=order.filter(p=>TM[p.key]===1);if(t0.length>=N/2&&t1.length>=N/2){play=t0.slice(0,N/2).concat(t1.slice(0,N/2));rest=order.filter(p=>!play.includes(p))}}
     // keep women count even so every court is 남복/여복/혼복
     if(!TM&&play.filter(p=>p.gender==='F').length%2){
-      const lastIdx=g=>{for(let i=play.length-1;i>=0;i--)if(play[i].gender===g)return i;return -1};
+      const lastIdx=g=>{for(let i=play.length-1;i>=0;i--)if(play[i].gender===g&&!fk.has(play[i].key))return i;return -1};
       const firstIdx=g=>rest.findIndex(p=>p.gender===g);
       const optA=[lastIdx('F'),firstIdx('M')],optB=[lastIdx('M'),firstIdx('F')];
       const ok=o=>o[0]>=0&&o[1]>=0;
@@ -1586,6 +1597,7 @@ function generate(){
     const generic=!comps.length;if(generic)comps.push({generic:true});
     const scoreMatch=(a,b,type,g4)=>{
       let s=(partner[pk(a[0],a[1])]||0)*12+(partner[pk(b[0],b[1])]||0)*12+hist(a)+hist(b);
+      if(FP.size){if(FP.has(pk2(a[0],a[1])))s-=1000;if(FP.has(pk2(b[0],b[1])))s-=1000}/* 필수 페어 최우선 */
       for(const x of a)for(const y of b)s+=(opp[pk(x,y)]||0)*2;
       /* 필수: 팀 실력 균형은 별표 레벨만 · 티어리스트 소수점은 동점 구분용 작은 가중치 */
       const st=k=>P[k].star;s+=Math.abs(st(a[0])+st(a[1])-st(b[0])-st(b[1]))*4+Math.abs(P[a[0]].level+P[a[1]].level-P[b[0]].level-P[b[1]].level)*0.5;
@@ -1616,11 +1628,15 @@ function generate(){
         if(prefF&&comp.w===0&&Fs.length>=4)cp+=1.5;
       }
       for(let t=0;t<TRIES;t++){
-        const jit=arr=>cfg.mode==='tier'?arr.map(p=>[p,p.level+Math.random()*1.2]).sort((a,b)=>b[1]-a[1]).map(x=>x[0].key):shuffle(arr.map(p=>p.key));
+        const jit0=arr=>cfg.mode==='tier'?arr.map(p=>[p,p.level+Math.random()*1.2]).sort((a,b)=>b[1]-a[1]).map(x=>x[0].key):shuffle(arr.map(p=>p.key));
+        /* 필수 페어 두 사람을 같은 4명 묶음 앞쪽에 붙임 (남남 · 여여는 같은 성별 묶음, 남녀는 혼복 묶음 위치) */
+        const jit=(arr,kind)=>{let o=jit0(arr);FR.forEach(([a,b])=>{const ga=P[a].gender,gb=P[b].gender;
+          if(kind==='all'||(kind===ga&&ga===gb)){if(o.includes(a)&&o.includes(b)){o=o.filter(x=>x!==a&&x!==b);o.unshift(a,b)}}
+          else if(ga!==gb&&(kind==='M'||kind==='F')&&!comp.generic){const me=kind==='M'?(ga==='M'?a:b):(ga==='F'?a:b);const pos=kind==='M'?comp.m*4:comp.w*4;if(o.includes(me)&&comp.x>0){o=o.filter(x=>x!==me);o.splice(pos,0,me)}}});return o};
         let score=cp;const ms=[];
-        if(comp.generic){const all=jit(play);for(let c=0;c<nC;c++){const [m,s]=bestPair(all.slice(c*4,c*4+4),null);ms.push(m);score+=s}}
+        if(comp.generic){const all=jit(play,'all');for(let c=0;c<nC;c++){const [m,s]=bestPair(all.slice(c*4,c*4+4),null);ms.push(m);score+=s}}
         else{
-          const men=jit(Ms),wom=jit(Fs);let mi=0,wi=0;
+          const men=jit(Ms,'M'),wom=jit(Fs,'F');let mi=0,wi=0;
           for(let i=0;i<comp.m;i++){const [m,s]=bestPair(men.slice(mi,mi+4),'남복');mi+=4;ms.push(m);score+=s}
           for(let i=0;i<comp.w;i++){const [m,s]=bestPair(wom.slice(wi,wi+4),'여복');wi+=4;ms.push(m);score+=s}
           for(let i=0;i<comp.x;i++){const [m,s]=bestPair([men[mi],men[mi+1],wom[wi],wom[wi+1]],'혼복');mi+=2;wi+=2;ms.push(m);score+=s}
@@ -1637,11 +1653,11 @@ function generate(){
   return rounds};
   /* 대진표 전체를 여러 번 만들어 조건 검증이 가장 좋은 것 선택 (우선순위 순 비교 · 최대 약 1초) */
   const T0=performance.now();let rounds=null,bestK=null;
-  for(let run=0;run<60;run++){const rr=once(run===0?260:80);const k=drawCheck({rounds:rr},P).key;
+  for(let run=0;run<60;run++){const rr=once(run===0?260:80);const k=drawCheck({rounds:rr,must:MUST.map(([a,b])=>({a,b}))},P).key;
     const j=bestK?k.findIndex((v,i)=>v!==bestK[i]):-1;if(!bestK||(j>=0&&k[j]<bestK[j])){bestK=k;rounds=rr}
     if(bestK.every(v=>v===0)||performance.now()-T0>900)break}
   const {picked:_p,...cfgRest}=cfg;
-  draft={id:draft&&draft.status!=='확정'?draft.id:null,cfg:JSON.parse(JSON.stringify(cfgRest)),players:P,rounds,status:'초안'};
+  draft={id:draft&&draft.status!=='확정'?draft.id:null,cfg:JSON.parse(JSON.stringify(cfgRest)),players:P,rounds,status:'초안',...(MUST.length?{must:MUST.map(([a,b])=>({a,b}))}:{})};
   sel=null;saveDraft();render();
 }
 /* ---- slots ---- */
@@ -1944,6 +1960,15 @@ ACT['avail']=(t,e)=>{if(e){e.preventDefault();e.stopPropagation()}const k=t.data
     <p class="small muted" style="margin:8px 0 0">시간 밖 타임은 배정 안 함 · 경기 수는 참석 타임에 비례 · 대진표 휴식 칸에 늦참 · 조퇴 표시</p>`,
     fd=>{const f=+fd.from,to=+fd.to;if(to<f){toast('퇴장 타임이 도착 타임보다 앞');throw new Error('keep')}cfg.avail={...(cfg.avail||{})};if(f===0&&to===R-1)delete cfg.avail[k];else cfg.avail[k]={from:f,to};saveCfg();render()},'','sm')};
 ACT['av-q']=t=>{const f=$('#mform');if(!f)return;const R=roundsOf(cfg);const q=t.dataset.q;f.querySelector('[name=from]').value=q==='late'?'1':'0';f.querySelector('[name=to]').value=String(q==='early'?R-2:R-1)};
+/* 필수 페어: 같은 팀으로 최소 1타임 (cfg.mustPairs = [[key,key]]) · 모든 조건보다 우선 */
+const mustList=()=>(cfg.mustPairs||[]).filter(p=>Array.isArray(p)&&p.length===2&&cfg.picked.includes(p[0])&&cfg.picked.includes(p[1]));
+function mustBox(){const all=rosterAll();const nmk=k=>(all.find(x=>x.key===k)||{}).name||'?';const L=mustList();
+  return `<div class="must"><div class="must-h"><b>필수 페어</b><span class="small muted">같은 팀으로 최소 1타임 배정</span><button type="button" class="btn sm" data-act="must-add">+ 필수 페어 추가</button></div>${L.length?`<div class="must-list">${L.map((p,i)=>`<span class="must-chip">${h(nmk(p[0]))} &amp; ${h(nmk(p[1]))}<button type="button" data-act="must-del" data-i="${i}" aria-label="필수 페어 삭제">×</button></span>`).join('')}</div>`:''}</div>`}
+ACT['must-add']=()=>{const all=byName(rosterAll().filter(p=>cfg.picked.includes(p.key)));if(all.length<2){toast('참석자 2명 이상 먼저 선택');return}
+  const opts=sel=>all.map(p=>`<option value="${h(p.key)}"${p.key===sel?' selected':''}>${h(p.name)} (${p.gender==='M'?'남':'여'})</option>`).join('');
+  openModal('필수 페어 추가',`<div class="grid2"><label class="f">첫 번째<select class="in" name="a">${opts(all[0].key)}</select></label><label class="f">두 번째<select class="in" name="b">${opts(all[1].key)}</select></label></div><p class="small muted" style="margin:8px 0 0">두 사람을 같은 팀으로 최소 1타임 배정 · 다른 조건보다 우선 · 두 사람 모두 참석하는 타임 중에서 배정</p>`,
+    fd=>{if(fd.a===fd.b){toast('서로 다른 두 사람 선택');throw new Error('keep')}const L=mustList();if(L.some(p=>p.includes(fd.a)&&p.includes(fd.b))){toast('이미 등록된 페어');throw new Error('keep')}cfg.mustPairs=L.concat([[fd.a,fd.b]]);saveCfg();render();toast('필수 페어 추가')},'','sm')};
+ACT['must-del']=t=>{const L=mustList();L.splice(+t.dataset.i,1);cfg.mustPairs=L;saveCfg();render()};
 function viewDraw(){
   if(RO)return viewDrawRO();
   const all=rosterAll();
@@ -1975,6 +2000,7 @@ function viewDraw(){
     <section class="panel"><div class="panel-h"><h2>참석자 <span class="num muted">${pc.length}</span></h2><div class="row"><button class="btn sm" data-act="pick-all">회원 전체</button><button class="btn sm" data-act="pick-none">해제</button></div></div>
     <div class="small muted">남 ${pm} · 여 ${pf}${pg?` · 게스트 ${pg}`:''}</div>
     ${needBox}
+    ${mustBox()}
     <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="in" id="pl-q" placeholder="이름·닉네임 검색" value="${h(plq)}" data-plq="1" style="flex:1"><div class="seg">${[['','전체'],['M','회원'],['G',`게스트 ${all.filter(p=>p.guest).length}`]].map(([v,l])=>`<button class="${plf===v?'on':''}" data-act="pl-f" data-v="${v}">${l}</button>`).join('')}</div></div>
     ${plist}
     <button class="btn ball" style="width:100%;margin-top:14px;padding:10px" data-act="gen">${draft?'대진표 다시 생성':'대진표 생성'}</button>${cfg.eventId?'<button class="btn" style="width:100%;margin-top:8px;padding:10px" data-act="gen-blank">빈 대진표로 직접 입력</button>':''}
