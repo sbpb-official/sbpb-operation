@@ -59,9 +59,17 @@ function teardown() {
 }
 function syncNow() {
   const msg = syncAll_(true);
-  try { SpreadsheetApp.getActive().toast(msg, 'SBPB 동기화', 8); } catch (e) { console.log(msg); }
+  const P = PropertiesService.getScriptProperties();
+  const auto = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'syncTimer');
+  const last = P.getProperty('lastTimer') || '기록 없음';
+  const text = '이번 결과: ' + msg + '\n\n자동 동기화: ' + (auto ? '켜짐' : '꺼짐') + '\n마지막 자동 실행: ' + last;
+  try { SpreadsheetApp.getUi().alert('SBPB 동기화', text, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { console.log(text); }
 }
-function syncTimer() { console.log(syncAll_(false)); }
+function syncTimer() {
+  const msg = syncAll_(false);
+  PropertiesService.getScriptProperties().setProperty('lastTimer', Utilities.formatDate(new Date(), TZ, 'M/d HH:mm') + ' · ' + msg);
+  console.log(msg);
+}
 
 function syncAll_(force) {
   const lock = LockService.getScriptLock();
