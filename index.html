@@ -1514,6 +1514,19 @@ a.btn.c-go{text-align:center;text-decoration:none;min-height:44px;display:flex;a
 .gd-m{color:var(--muted);font-variant-numeric:tabular-nums}
 .gd-p{margin:0 0 8px}
 .gdoc .guide{margin:12px 0}
+/* 공지 히스토리 */
+.nt-panel{margin-top:16px}
+.nt-panel .nt-fold{margin-top:0;border-top:0}
+.nt-panel .nt-fold>summary{padding:0}
+.nt-panel .nt-fold[open]>summary{margin-bottom:12px}
+.nt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.nt-bar .seg{max-width:100%;overflow-x:auto;flex:0 1 auto}
+.nt-bar .seg button{white-space:nowrap;min-height:40px}
+.nt-bar .btn{min-height:40px;margin-left:auto}
+.nt-it .ttl{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+.nt-k{display:inline-block;font-size:12px;font-weight:700;padding:0 8px;margin-right:8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);vertical-align:1px}
+.nt-foot{display:flex;justify-content:flex-end;margin-top:8px}
+.nt-foot .btn{min-height:40px}
 
 </style>
 </head>
@@ -1682,7 +1695,7 @@ window.SBPB_WEB = {
 };
 
 // auto-update: the home-screen app can keep an old page alive; check for a newer build and reload when idle
-const CUR_APP = 'app.js?v=4843751fdc';
+const CUR_APP = 'app.js?v=70d257bf2e';
 function busy() {
   const ae = document.activeElement;
   return !!((document.getElementById('modal-root') || {}).innerHTML || document.getElementById('wheel') || document.getElementById('daypop') || document.getElementById('cellpop') ||
@@ -1710,7 +1723,7 @@ setTimeout(checkUpdate, 15000);
 (async () => {
   window.SBPB_PUB = {};   // operators read live data after Google sign-in; no public copy
   const m = document.getElementById('boot-msg'); if (m) m.remove();
-  const sc = document.createElement('script'); sc.id = 'app'; sc.src = 'app.js?v=4843751fdc';
+  const sc = document.createElement('script'); sc.id = 'app'; sc.src = 'app.js?v=70d257bf2e';
   sc.onerror = () => { document.body.insertAdjacentHTML('afterbegin', '<p style="padding:24px;font:14px system-ui">앱을 불러오지 못했습니다. 새로고침해 주세요.</p>'); };
   document.body.appendChild(sc);
 })();

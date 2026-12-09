@@ -117,6 +117,9 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2026-12-09',v:'1.19',date:'2026-12-09',items:[
+    {k:'notice',t:'대시보드 공지 히스토리 섹션 추가 (주요 공지 날짜 · 종류 · 작성자 · 내용 기록 · 종류별 보기 · 내용 복사 · 접기 · 펼치기, 운영진 전용 · 엑셀 백업 포함)'},
+    {k:'noticesec',t:'공지 히스토리 저장소 운영진 전용 적용 (notices 컬렉션 · 회원 읽기 범위 제외)'}]},
   {id:'2026-12-06',v:'1.18',date:'2026-12-06',items:[
     {k:'drawpri7',t:'대진 생성 필수 조건 우선순위 조정 (필수 페어 1번>7번 · 최근 페어 분산 필수 조건 6번 추가 · 직전 2회 정기모임 파트너 같은 팀 편성 지양 · 조건 검증 · 미충족 표시 반영)'},
   ]},
@@ -579,7 +582,7 @@ ACT['area-pick']=t=>{const wrap=t.closest('.areaf');const btn=wrap.querySelector
   btn.hidden=false;cust.hidden=true;inp.value=v;btn.classList.toggle('ph',!v);btn.innerHTML=h(v?areaLabel(v):wrap.dataset.ph)+'<span class="lv-caret" aria-hidden="true">▾</span>';
   wrap.querySelectorAll('.lv-pop [data-act="area-pick"]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));btn.focus()};
 /* ---------- store ---------- */
-const COLS=['members','events','notes','courts','brackets','guests','regstat','rentals','dues','ledger','names','attend','presets','balls','evpriv','rentpriv','gsync'];
+const COLS=['members','events','notes','courts','brackets','guests','regstat','rentals','dues','ledger','names','attend','presets','balls','evpriv','rentpriv','gsync','notices'];
 /* 보안: 행사 예산 · 설명 · 담당자는 운영진 전용 evpriv에 따로 저장 (events는 회원도 읽음) · 화면에서는 합쳐서 사용 */
 const EV_PRIV=['budget','desc','owner'];
 /* 보안: 정기대관 대관료 · 계약 기간 · 담당·연락처 · 메모도 운영진 전용 rentpriv에 따로 저장 (rentals는 회원도 읽음) */
@@ -588,7 +591,7 @@ const PRIV={events:{col:'evpriv',keys:EV_PRIV},rentals:{col:'rentpriv',keys:RENT
 const PRIV_OF={evpriv:'events',rentpriv:'rentals'};
 const privMerge=base=>{const P=PRIV[base];const pv={};(S[P.col]||[]).forEach(x=>pv[x.id]=x);S[base]=(S[base]||[]).map(e=>{const x=pv[e.id];if(!x)return e;/* 비공개 문서가 없으면 원래 문서 값 그대로 (옮기기 전 데이터 보존) */const o={...e};P.keys.forEach(k=>{if(x[k]!=null)o[k]=x[k];else delete o[k]});return o})};
 const evMerge=()=>privMerge('events');
-const S={members:[],events:[],notes:[],courts:[],brackets:[],guests:[],regstat:[],rentals:[],dues:[],ledger:[],names:[],attend:[],presets:[],balls:[],evpriv:[],rentpriv:[],gsync:[]};
+const S={members:[],events:[],notes:[],courts:[],brackets:[],guests:[],regstat:[],rentals:[],dues:[],ledger:[],names:[],attend:[],presets:[],balls:[],evpriv:[],rentpriv:[],gsync:[],notices:[]};
 const CANCEL_REASONS=['우천 취소','코트 측 취소','행사 대체','기타'];
 const regStat=ds=>S.regstat.find(x=>x.id===ds);
 const COURT_CX='코트 측 취소';
@@ -1080,7 +1083,7 @@ function viewHome(){
   const nrs=regStat(nr),nrx=nrs&&nrs.status==='취소',dd=diffDays(nr);const nrEv=nrx?liveEv(nr):null;const nrMk=mkDates().find(x=>x.d===nr);
   return `<div class="page-head dash-head${MV||RO?' noacts':''}"><div class="dh-main"><div class="dh-today"><span>${t.getFullYear()}년 ${t.getMonth()+1}월 ${t.getDate()}일 ${WD[t.getDay()]}요일</span><b class="num" id="clock">${clockText()}</b></div>
     ${nrEv?`<div class="dh-next rep t-${h(nrEv.type||'기타')}" data-act="ev-open" data-id="${nrEv.id}" role="button" tabindex="0"><span class="dh-l">다음 모임 · ${nrs.reason==='행사 대체'?'행사 대체':'행사'}</span><div class="dh-v"><b>${fmtD(nr)}</b><span>${h(nrEv.title)}</span>${evTime(nrEv)?`<span class="dh-tm">${evTime(nrEv)}</span>`:''}<span class="dh-dd">${dd===0?'오늘':'D-'+dd}</span></div><span class="dh-s">${h(nrEv.place||'')}${nrEv.place?' · ':''}${nrs.reason==='행사 대체'?'정기모임 대신 행사 진행':`정기모임은 ${h(nrs.reason)}${isCourtCx(nrs)&&nrs.mkDate&&!nrs.mkUnused?` · 대체일 ${fmtD(nrs.mkDate)}`:''}`}</span></div>`:`<div class="dh-next${nrx?' cx':''}"><span class="dh-l">다음 정기모임</span><div class="dh-v"><b>${fmtD(nr)}</b><span class="num">${REG.start}–${REG.end}</span><span class="dh-dd">${dd===0?'오늘':'D-'+dd}</span></div><span class="dh-s">${REG.place}${nrMk?` · 대체일 (${fmtD(nrMk.rs.id)} 코트 측 취소분)`:''}${nrx?` · <b>${h(nrs.reason)}</b>${isCourtCx(nrs)&&nrs.mkDate?` · 대체일 ${fmtD(nrs.mkDate)}`:''}`:''}</span></div>`}</div><div class="row">${WEB&&mode==='ro'?`<button class="btn" data-act="web-login">운영진 로그인</button>`:''}<button class="btn" data-act="reg-draw" data-d="${nextRegNow()}">이번 주 대진표 만들기</button><button class="btn pri" data-act="ev-new">행사 추가</button>${WEB&&mode==='db'?'<button class="btn danger" data-act="web-logout">로그아웃</button>':''}</div></div>
-  ${kp}${boardHtml('m')}<div class="dash${MV||RO?' solo':''}">${cal}${boardHtml('pc')}</div><div class="side dash-row">
+  ${kp}${boardHtml('m')}<div class="dash${MV||RO?' solo':''}">${cal}${boardHtml('pc')}</div>${noticeHtml()}<div class="side dash-row">
   <section class="panel" id="dash-ev"><div class="panel-h"><h2>다가오는 행사</h2><a href="#events">전체 보기</a></div><div class="list">${upHtml}</div></section>
   ${(()=>{const ts=S.events.filter(e=>e.type==='개인대회'&&e.date);if(!ts.length)return '';const up2=ts.filter(e=>diffDays(e.date)>=0).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);const past=ts.filter(e=>diffDays(e.date)<0&&e.result&&e.result!=='대기').sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
     const li=e=>`<div class="li click" data-act="ev-open" data-id="${e.id}"><div class="grow"><div class="ttl">${entLine(e)||'출전 멤버 미입력'}</div><div class="sub">${fmtD(e.date)} · ${h(e.title)}${e.division?' · '+h(e.division):''}${(e.cheer||[]).length?` · 응원 ${(e.cheer||[]).length}명`:''}</div></div>${diffDays(e.date)>=0?`<span class="dday">${ddayLabel(e.date)}</span>`:`<span class="result ${resultCls(e.result)}" style="font-size:12px">${h(e.result)}</span>`}</div>`;
@@ -1139,6 +1142,34 @@ ACT['board-done']=async(t,e)=>{if(e)e.stopPropagation();const n=S.notes.find(x=>
 ACT['board-del']=async t=>{if(!await askDel('공유게시판 메모'))return;await del('notes',t.dataset.id);closeModal()};
 ACT['board-all']=()=>{boardAll=!boardAll;render()};
 ACT['board-showdone']=()=>{boardDone=!boardDone;render()};
+/* ---------- 공지 히스토리: 주요 공지 기록 (날짜 · 종류 · 작성자 · 내용) · 운영진 전용 (notices 컬렉션, memberReadable 제외) ---------- */
+const NT_KIND=['운영','정기모임','행사','회비','코트','기타'];let ntAll=false,ntKind='';
+const ntList=()=>S.notices.slice().sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.createdAt||0)-(x.createdAt||0));
+function noticeHtml(){if(MV||RO)return '';const all=ntList();const list=ntKind?all.filter(n=>n.kind===ntKind):all;const shown=ntAll?list:list.slice(0,5);
+  const kinds=NT_KIND.filter(k=>all.some(n=>n.kind===k));
+  const item=n=>{const tx=(n.text||'').trim();const first=tx.split('\n')[0];return `<div class="li click nt-it" data-act="nt-edit" data-id="${n.id}" role="button" tabindex="0"><div class="grow"><div class="ttl"><span class="nt-k">${h(n.kind||'기타')}</span>${h(first)}</div><div class="sub">${n.date?fmtD(n.date):''}${n.author?' · '+h(n.author):''}${tx.includes('\n')?' · 전체 보기':''}</div></div></div>`};
+  return `<section class="panel nt-panel"><details class="due-yr nt-fold" id="nt-box"${lsGet('sbpb-nt-box',false)?' open':''}><summary><h2 style="margin:0">공지 히스토리 <span class="small muted" style="font-weight:500">${all.length}건</span></h2><span class="led-tg"><span class="tg-o">펼치기</span><span class="tg-c">접기</span> <i>▾</i></span></summary>
+    <div class="row nt-bar">${kinds.length>1?`<div class="seg">${['',...kinds].map(k=>`<button type="button" class="${ntKind===k?'on':''}" data-act="nt-kind" data-k="${h(k)}" aria-pressed="${ntKind===k}">${k||'전체'}</button>`).join('')}</div>`:''}<button type="button" class="btn sm pri" data-act="nt-new">+ 공지 추가</button></div>
+    ${guide('+ 공지 추가 눌러 기록 · 공지 눌러 전체 내용 · 수정 · 복사')}
+    <div class="list">${shown.length?shown.map(item).join(''):'<div class="empty small muted">기록된 공지 없음</div>'}</div>
+    ${list.length>5?`<div class="nt-foot"><button type="button" class="btn sm" data-act="nt-all">${ntAll?'접기':`전체 보기 ${list.length}`}</button></div>`:''}</details></section>`}
+function noticeForm(n={}){const staff=byName(S.members.filter(m=>m.staff||Object.keys(staffMap(m)).length));const last=lsGet('sbpb-board-author','');const kind=n.kind||'운영';
+  const cur=n.id?(n.author||''):(n.author||last);const names=staff.map(m=>m.name);if(cur&&!names.includes(cur))names.push(cur);
+  return `<label class="f">공지 날짜<input class="in" type="date" name="date" required value="${h(n.date||ymd(new Date()))}"></label>
+  <div class="f"><span>종류</span><div class="cbchips">${NT_KIND.map(k=>`<label><input type="radio" name="kind" value="${k}"${kind===k?' checked':''}>${k}</label>`).join('')}</div></div>
+  <label class="f">내용 (카톡 공지 붙여 넣기)<textarea class="in" name="text" rows="8" required placeholder="예: 2027 연대관 정기모임 일정 안내">${h(n.text||'')}</textarea></label>
+  <div class="f"><span>작성자 (선택 · 다시 누르면 해제)</span><div class="cbchips rchips">${names.map(nm=>`<label><input type="radio" name="author" value="${h(nm)}"${cur===nm?' checked':''}>${h(nm)}</label>`).join('')||'<span class="small muted">운영진 이력 있는 회원 없음</span>'}</div></div>`}
+const ntFromFd=(fd,old={})=>{const {id,...rest}=old;if(fd.author)lsSet('sbpb-board-author',fd.author);const text=(fd.text||'').trim();if(!text){toast('내용 입력 필요');throw new Error('empty')}
+  return {...rest,date:fd.date||ymd(new Date()),kind:NT_KIND.includes(fd.kind)?fd.kind:'기타',text,author:fd.author||'',createdAt:old.createdAt||Date.now()}};
+ACT['nt-new']=()=>openModal('공지 추가',noticeForm(),async fd=>{await put('notices',uid(),ntFromFd(fd));toast('공지 기록 추가')});
+ACT['nt-edit']=t=>{const n=S.notices.find(x=>x.id===t.dataset.id);if(!n)return;
+  openModal('공지 수정',noticeForm(n),async fd=>{await put('notices',n.id,ntFromFd(fd,n));toast('공지 기록 수정')},`<button type="button" class="btn danger" data-act="nt-del" data-id="${n.id}">삭제</button><button type="button" class="btn" data-act="nt-copy" data-id="${n.id}">내용 복사</button>`)};
+ACT['nt-copy']=async t=>{const n=S.notices.find(x=>x.id===t.dataset.id);if(!n)return;try{await navigator.clipboard.writeText(n.text||'');toast('공지 내용 복사 완료')}catch(e){toast('복사 실패 · 내용 칸에서 직접 선택 필요')}};
+ACT['nt-del']=async t=>{if(!await askDel('공지 기록'))return;await del('notices',t.dataset.id);closeModal()};
+ACT['nt-all']=()=>{ntAll=!ntAll;render()};
+ACT['nt-kind']=t=>{ntKind=t.dataset.k||'';ntAll=false;render()};
+document.addEventListener('toggle',e=>{if(e.target.id==='nt-box')lsSet('sbpb-nt-box',e.target.open)},true);
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('nt-it')){e.preventDefault();ACT['nt-edit'](e.target)}});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('bd-it')){e.preventDefault();ACT['board-edit'](e.target)}});
 ACT['cal-y']=t=>{const v=Number(t.dataset.v);calYear=v?calYear+v:new Date().getFullYear();render()};
 ACT['cal-day']=t=>{const d=t.dataset.d;if(calSel===d&&$('#daypop')){closeDayPop();return}calSel=d;render();openDayPop(d)};
@@ -3334,6 +3365,7 @@ ACT['bk-xlsx']=async t=>{
     '게스트':S.guests.map((g,i)=>({'No.':i+1,'이름':g.name,'닉네임':g.nick||'','성별':g.gender==='M'?'남':'여','레벨':g.level??'모름','초대 회원':mn(g.inviter),'방문 횟수':g.visits||0,'최근 방문':g.lastDate||'','구력':g.career||'','연락 경로':g.contact||'','메모':g.memo||''})),
     '행사':S.events.slice().sort((x,y)=>(x.date||'').localeCompare(y.date||'')).map(e=>({'날짜':e.date||'','종료일':e.endDate||'','종류':e.type,'제목':e.title,'상태':e.status||'','장소':e.place||'','담당':e.owner||'','예상 인원':e.headcount||'','확정 인원':(e.confirmed||[]).map(nameOf).concat((e.confirmedExtra||[]).map(cfxName)).join(', '),'예산':e.budget||'','취소 사유':e.cancelReason||'','취소 메모':e.cancelNote||'','출전':(e.entrants||[]).map(mn).join(', '),'외부 파트너':ptNames(e).join(', '),'부문':e.division||'','종목':e.category||'','결과':e.result||'','응원':(e.cheer||[]).map(mn).join(', '),'개요':e.desc||''})),
     '메모':S.notes.slice().sort((x,y)=>(x.createdAt||0)-(y.createdAt||0)).map(n=>({'행사':n.board?'(공유게시판)':S.events.find(e=>e.id===n.eventId)?.title||'(삭제된 행사)','분류':NOTE_KIND[n.color]||'메모','내용':n.text,'작성일':n.createdAt?new Date(n.createdAt).toLocaleDateString('ko-KR'):''})),
+    '공지 히스토리':S.notices.slice().sort((x,y)=>(x.date||'').localeCompare(y.date||'')).map(n=>({'날짜':n.date||'','종류':n.kind||'','작성자':n.author||'','내용':n.text||''})),
     '정기모임 기록':S.regstat.slice().sort((x,y)=>x.id.localeCompare(y.id)).map(r=>({'날짜':r.id,'상태':r.status==='삭제'?'미진행':'취소','사유':r.reason||'','메모':r.note||'','대체일':isCourtCx(r)?(r.mkDate||'미정'):'','대체 시간':isCourtCx(r)&&r.mkDate?`${r.mkStart||REG.start}–${r.mkEnd||REG.end}`:'','대체일 상태':isCourtCx(r)?mkState(r):''})),
     '대진표':S.brackets.slice().sort((x,y)=>(x.cfg?.date||'').localeCompare(y.cfg?.date||'')).map(b=>({'날짜':b.cfg?.date||'','제목':b.cfg?.title||'','상태':b.status,'참석 인원':Object.keys(b.players||{}).length,'타임 수':(b.rounds||[]).length,'참석자':Object.values(b.players||{}).map(p=>dn(p.name)+(p.guest?'(G)':'')).join(', ')})),
     '회비':S.dues.filter(d=>d.id!=='cfg'&&d.memberId).sort((x,y)=>(x.year-y.year)||(memberById(x.memberId)?.name||'').localeCompare(memberById(y.memberId)?.name||'')).map(d=>{const o={'연도':d.year,'이름':memberById(d.memberId)?.name||'(삭제된 회원)'};for(let i=1;i<=12;i++){const v=(d.m||{})[i];o[i+'월']=v==='paid'?'O':v==='free'?'면제':''}o['납부 횟수']=Object.values(d.m||{}).filter(v=>v==='paid').length;return o}),
