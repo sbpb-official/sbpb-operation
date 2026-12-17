@@ -118,6 +118,7 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
   {id:'2026-12-17',v:'1.20',date:'2026-12-17',items:[
+    {k:'scoreimp',t:'대진표 점수 파일 가져오기 추가 (같은 타임 · 같은 경기 자동 연결 · 미연결 경기 안내)'},
     {k:'tourcancel',t:'대회 결과 선택지 주최 측 취소 추가'},
     {k:'courtq',t:'코트 추가 코트 예약 이름 검색창 추가 (지역 필터와 함께 적용 · 띄어쓰기 무시)'}]},
   {id:'2026-12-09',v:'1.19',date:'2026-12-09',items:[
@@ -2393,6 +2394,20 @@ function eventBracketImport(j){const ev=S.events.find(e=>e.date===j.date&&(!j.ev
     const {id,...rest}=ev;const upd={...rest};if(teams.length)upd.teams=teams;if(Array.isArray(ev.matches)&&!ev.matches.some(m=>m.bracketId===bid))upd.matches=ev.matches.concat({id:'m-b-'+bid,name:j.title||ev.title,kind:'D',fmt:'rot',bracketId:bid});
     if(upd.teams||upd.matches)await put('events',ev.id,upd);toast('행사 대진 등록');evSel=ev.id;render()})}
 
+/* 점수 파일 가져오기: 날짜의 대진표에서 같은 타임 · 같은 네 명 경기를 찾아 점수만 채움 (편 순서가 반대면 점수도 반대로) */
+function scoreImport(j){const bs=S.brackets.filter(b=>b.cfg&&b.cfg.date===j.date&&Array.isArray(b.rounds));
+  if(!bs.length){toast(`${j.date} 대진표 없음 · 대진 먼저 등록 필요`);return}
+  const nk=(b,k)=>k?String(keyName(k,b)).replace(/\s+/g,''):'';const nn=x=>String(x||'').replace(/\s+/g,'');const sk=a=>a.map(nn).filter(Boolean).sort().join('|');
+  const plan=b=>{const out=[],miss=[];j.rounds.forEach((R,ri)=>(R.matches||[]).forEach((m,mi)=>{const BR=(b.rounds[ri]||{}).matches||[];const A=sk(m.a),B=sk(m.b);let hit=null;
+      BR.forEach((x,ci)=>{if(hit||!x)return;const xa=sk((x.a||[]).map(k=>nk(b,k))),xb=sk((x.b||[]).map(k=>nk(b,k)));if(xa===A&&xb===B)hit={ci,sc:[+m.sc[0],+m.sc[1]]};else if(xa===B&&xb===A)hit={ci,sc:[+m.sc[1],+m.sc[0]]}});
+      if(hit)out.push({ri,...hit});else miss.push(`${ri+1}타임 ${m.a.join('·')} vs ${m.b.join('·')}`)}));return {b,out,miss}};
+  const best=bs.map(plan).sort((x,y)=>y.out.length-x.out.length)[0];const total=j.rounds.reduce((n,R)=>n+(R.matches||[]).length,0);
+  if(!best.out.length){toast('대진표에서 같은 경기를 찾지 못함');return}
+  const had=best.out.filter(o=>{const m=best.b.rounds[o.ri].matches[o.ci];return hasSc(m)&&(+m.sc[0]!==o.sc[0]||+m.sc[1]!==o.sc[1])}).length;
+  const body=`<div class="mi-list"><div><b>${h(best.b.cfg.title||'대진표')}</b> ${fmtD(j.date)}</div><div>점수 입력 ${best.out.length}경기 / 파일 ${total}경기${had?` · 기존 점수 변경 ${had}경기`:''}</div></div>${best.miss.length?`<p class="small" style="margin:8px 0 0">대진표에서 찾지 못한 경기 (제외): ${best.miss.map(h).join(', ')}</p>`:''}`;
+  openModal('점수 가져오기',body,async()=>{const b=best.b;const rounds=JSON.parse(JSON.stringify(b.rounds));best.out.forEach(o=>{rounds[o.ri].matches[o.ci].sc=o.sc});
+    const {id,...rest}=b;await put('brackets',b.id,{...rest,rounds});toast(`점수 ${best.out.length}경기 저장`);setTimeout(()=>openBracketView(b.id),50)})}
+
 /* ---------- 행사 대진 형식: 옵션 조합 (참가 단위 · 진행 방식 · 팀전 · 조) + 수정 가능한 프리셋 ----------
    ev.tourney = {title,fmt:{unit,prog,groups,adv},groups:[{name,teams:[{p:[keys],rank}]}],teams:[...](조 없는 토너먼트),lg:[{g,a,b,sc,w}](리그 경기 · 배열 순서 = 진행 순서),ko:[{stage,a,b,sc,w}]}
    ko의 a/b: 'A1'(A조 1위) · 'T3'(3번 팀) · 'W0'(0번 경기 승자) */
@@ -3462,6 +3477,7 @@ ACT['data-import']=()=>{const inp=document.createElement('input');inp.type='file
     if(j&&j.kind==='memberinfo'&&Array.isArray(j.members)){closeModal();memberInfoImport(j.members);return}
     if(j&&j.kind==='attendance'&&Array.isArray(j.days)){closeModal();attendImport(j.days);return}
     if(j&&j.kind==='eventbracket'&&Array.isArray(j.rounds)){closeModal();eventBracketImport(j);return}
+    if(j&&j.kind==='scores'&&Array.isArray(j.rounds)){closeModal();scoreImport(j);return}
     if(j&&j.kind==='tourney'&&Array.isArray(j.groups)){closeModal();tourneyImport(j);return}
     if(j&&j.kind==='courts'&&Array.isArray(j.courts)){closeModal();courtsImport(j.courts,j.source||'');return}
     const data=j&&j.data?j.data:j;const cols=COLS.filter(c=>Array.isArray(data[c]));const n=cols.reduce((s,c)=>s+data[c].length,0);
