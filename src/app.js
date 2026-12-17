@@ -118,6 +118,7 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
   {id:'2026-12-17',v:'1.20',date:'2026-12-17',items:[
+    {k:'tourcancel',t:'대회 결과 선택지 주최 측 취소 추가'},
     {k:'courtq',t:'코트 추가 코트 예약 이름 검색창 추가 (지역 필터와 함께 적용 · 띄어쓰기 무시)'}]},
   {id:'2026-12-09',v:'1.19',date:'2026-12-09',items:[
     {k:'notice',t:'대시보드 공지 히스토리 섹션 추가 (주요 공지 날짜 · 종류 · 개요 · 작성자 · 내용 기록 · 개요 목록 · 눌러 전체 확인 · 종류별 보기 · 내용 복사 · 접기 · 펼치기, 운영진 전용 · 엑셀 백업 포함)'},
@@ -2280,7 +2281,7 @@ function evForm(ev={}){
 }
 const byName=list=>list.slice().sort((x,y)=>(x.name||'').localeCompare(y.name||'','ko'));
 document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ent;if(!id)return;const ch=document.querySelector(`#mform input[data-ch="${id}"]`);if(!ch)return;ch.disabled=e.target.checked;if(e.target.checked)ch.checked=false;ch.closest('label').classList.toggle('off',e.target.checked)});
-const RESULTS=['대기','우승','준우승','3위','4강','8강','16강','32강','본선 진출','예선','기권'];
+const RESULTS=['대기','우승','준우승','3위','4강','8강','16강','32강','본선 진출','예선','기권','주최 측 취소'];
 const resultCls=r=>r==='우승'?'win':['준우승','3위','4강'].includes(r)?'podium':'';
 document.addEventListener('change',e=>{if(e.target.name==='type'&&e.target.closest('#mform')){const t=e.target.value==='개인대회';const f=$('#tour-fields');if(f)f.hidden=!t;const g=$('#gen-fields');if(g)g.hidden=t||e.target.value==='회의';const cf=$('#conf-fields');if(cf)cf.hidden=t}});
 /* confirmed attendees beyond members: registered guests ("g:<id>") or a typed name ("n:<name>") */
