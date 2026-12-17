@@ -117,6 +117,8 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2026-12-17',v:'1.20',date:'2026-12-17',items:[
+    {k:'courtq',t:'코트 추가 코트 예약 이름 검색창 추가 (지역 필터와 함께 적용 · 띄어쓰기 무시)'}]},
   {id:'2026-12-09',v:'1.19',date:'2026-12-09',items:[
     {k:'notice',t:'대시보드 공지 히스토리 섹션 추가 (주요 공지 날짜 · 종류 · 개요 · 작성자 · 내용 기록 · 개요 목록 · 눌러 전체 확인 · 종류별 보기 · 내용 복사 · 접기 · 펼치기, 운영진 전용 · 엑셀 백업 포함)'},
     {k:'noticesec',t:'공지 히스토리 저장소 운영진 전용 적용 (notices 컬렉션 · 회원 읽기 범위 제외)'}]},
@@ -2960,11 +2962,11 @@ const addrLink=(addr,name,map)=>`<a class="addr ci" href="${h(safeUrl(map)||mapU
 const telRow=p=>p?`<a class="tel ci" href="tel:${h(telDigits(p))}" data-act="tel"><svg class="ci-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span>${h(fmtPhone(p))}</span></a>`:'';
 const MMOVE='https://mmove.co.kr/bbs/page.php?hid=m02_01';
 const courtUrl=c=>safeUrl(c.url)||(/엠무브|mmove/i.test(c.name||'')?MMOVE:platOf(c).url);
-let courtArea='';
+let courtArea='',courtQ='';const cqNorm=x=>String(x||'').replace(/\s+/g,'').toLowerCase();
 function viewCourts(){
   const ops=openings(45);
   const areas=[...new Set(S.courts.map(c=>c.district).filter(Boolean))].sort();
-  const list=S.courts.filter(c=>!courtArea||c.district===courtArea).map(c=>({c,n:[c.resident?shownOpen(c,'res').d:null,shownOpen(c,'gen').d].filter(Boolean).sort((a,b)=>a-b)[0]})).sort((a,b)=>{const k=o=>o.n?+o.n:(o.c.genRule&&o.c.genRule.type==='rolling'?9e15:Infinity);/* 정렬: D-7 이내 예약 오픈 → 즐겨찾기 → 나머지 (각 묶음 안은 오픈일 순) */const soon=o=>o.n&&(o.n-Date.now())<=7*864e5;const grp=o=>soon(o)?0:o.c.fav?1:2;return grp(a)-grp(b)||(isSmash(a.c)-isSmash(b.c))||k(a)-k(b)||(a.c.name||'').localeCompare(b.c.name||'','ko')});
+  const cq=cqNorm(courtQ);const list=S.courts.filter(c=>(!courtArea||c.district===courtArea)&&(!cq||cqNorm(c.name).includes(cq))).map(c=>({c,n:[c.resident?shownOpen(c,'res').d:null,shownOpen(c,'gen').d].filter(Boolean).sort((a,b)=>a-b)[0]})).sort((a,b)=>{const k=o=>o.n?+o.n:(o.c.genRule&&o.c.genRule.type==='rolling'?9e15:Infinity);/* 정렬: D-7 이내 예약 오픈 → 즐겨찾기 → 나머지 (각 묶음 안은 오픈일 순) */const soon=o=>o.n&&(o.n-Date.now())<=7*864e5;const grp=o=>soon(o)?0:o.c.fav?1:2;return grp(a)-grp(b)||(isSmash(a.c)-isSmash(b.c))||k(a)-k(b)||(a.c.name||'').localeCompare(b.c.name||'','ko')});
   const tl=ops.length?`<div class="timeline">${ops.slice(0,12).map(o=>`<div class="tl ${o.kind}"><div class="dday">${ddayLabel(ymd(o.date))}</div><div style="font-weight:600">${h(o.court.name)}</div><div class="small muted">${o.date.getMonth()+1}/${o.date.getDate()} (${WD[o.date.getDay()]}) ${pad(o.date.getHours())}:${pad(o.date.getMinutes())}</div><div style="margin-top:4px">${o.kind==='res'?`<span class="chip warn">주민 우선${MV?'':` · ${priorityMembers(o.court).length}명 가능`}</span>`:'<span class="chip court">일반 오픈</span>'}</div></div>`).join('')}</div>`:'';
   const card=({c})=>{
     const gS=shownOpen(c,'gen'),rS=c.resident?shownOpen(c,'res'):{d:null};const g=gS.d,r=rS.d;
@@ -2998,11 +3000,12 @@ function viewCourts(){
   <div class="sec-h" id="extra"><div><h2>추가 코트 예약</h2><p class="small muted" style="margin:2px 0 0">예약처별 오픈 규칙·요금·예약 링크</p></div><div class="row"><button class="btn pri" data-act="c-new">코트 추가</button></div></div>
   ${MV?'<div class="postit">추가하고 싶은 코트나 잘못된 정보가 있다면 운영진에게 알려 주세요.</div>':''}
   ${S.courts.length?`<section class="panel"><div class="panel-h"><h2>45일 내 예약 오픈</h2><span class="small muted">주민 우선 오픈은 주황색</span></div>${tl||'<div class="muted small">45일 내 오픈 예정 코트 없음</div>'}</section>
-  <div class="toolbar" style="margin-top:16px"><select class="in" id="c-area" data-carea="1"><option value="">지역 전체</option>${areas.map(a=>`<option${courtArea===a?' selected':''}>${h(a)}</option>`).join('')}</select>${MV?'':`<span class="small muted">회원 거주지: ${Object.entries(memAreas).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`${h(areaLabel(a))} ${n}`).join(' · ')||'미입력'}</span>`}</div>
-  ${cards}`:
+  <div class="toolbar" style="margin-top:16px"><input class="in search" id="c-q" type="search" placeholder="코트 이름 검색" value="${h(courtQ)}" data-cq="1" autocomplete="off"><select class="in" id="c-area" data-carea="1"><option value="">지역 전체</option>${areas.map(a=>`<option${courtArea===a?' selected':''}>${h(a)}</option>`).join('')}</select>${MV?'':`<span class="small muted">회원 거주지: ${Object.entries(memAreas).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`${h(areaLabel(a))} ${n}`).join(' · ')||'미입력'}</span>`}</div>
+  ${cards||`<div class="empty">${courtQ?`'${h(courtQ)}' 이름의 코트 없음`:'해당 지역 코트 없음'}</div>`}`:
   `<div class="empty" style="padding:50px 16px"><b>등록된 추가 코트 없음</b>예약 링크·오픈일·주민 우선 여부 입력 시 다음 오픈일까지 남은 기간과 우선 예약 가능 회원 표시<div class="row"><button class="btn pri" data-act="c-new">코트 추가</button></div></div>`}`;
 }
 document.addEventListener('change',e=>{if(e.target.dataset.carea){courtArea=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.cq){courtQ=e.target.value;render()}});
 
 /* ---------- regular rental court (정기대관) ---------- */
 let rentMonth=null,rentYear=null,archFilter='';
