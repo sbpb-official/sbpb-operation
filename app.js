@@ -118,6 +118,8 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
   {id:'2026-12-18',v:'1.21',date:'2026-12-18',items:[
+    {k:'drawrestf',t:'대진 생성 필수 조건 여자 휴식 1회 이상 추가 (4번 · 전 타임 연속 출전 없음 · 휴식 2–4타임 우선, 여복 1회 이상 4번>5번)'},
+    {k:'drawstaff',t:'대진 생성 추가 기준 운영진 우선 휴식 적용 (같은 경기 수면 일반 회원 먼저 출전)'},
     {k:'drawwd',t:'대진 생성 필수 조건 여복 1회 이상 추가 (4번 · 여자 참석자 4명 이상 시 여복 최소 1경기 · 행사 팀전 제외 · 조건 검증 반영)'}]},
   {id:'2026-12-17',v:'1.20',date:'2026-12-17',items:[
     {k:'scoreimp',t:'대진표 점수 파일 가져오기 추가 (같은 타임 · 같은 경기 자동 연결 · 미연결 경기 안내)'},
@@ -1563,7 +1565,7 @@ function recentPairSet(before,must,n=2){const S2=new Set();const pk=(a,b)=>a<b?a
 /* 한 팀이 상위끼리 · 하위끼리 모두 앞서면 우위 */
 const dominates=(x,y)=>{const A=x.slice().sort((p,q)=>q-p),B=y.slice().sort((p,q)=>q-p);return (A[0]>B[0]+1e-9&&A[1]>B[1]+1e-9)||(B[0]>A[0]+1e-9&&B[1]>A[1]+1e-9)};
 /* 대진 조건 검증: 번호 = 우선순위 (모두 지킬 수 없으면 앞 번호 우선) */
-const DC_ITEMS=[['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 별표 레벨 차 0.5 이하 (티어리스트 미반영)'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['여복 1회 이상','여자 참석자 4명 이상이면 여복 최소 1경기 (행사 팀전 제외)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하'],['최근 페어 분산','직전 2회 정기모임 파트너와 같은 팀 편성 지양 (필수 페어 제외) · 직전 10회 기준 동일 파트너 편성 빈도가 낮은 조합 우선'],['필수 페어','등록한 두 사람 같은 팀으로 최소 1타임 · 상대편 지정 시 그 상대와 대결 (등록 없으면 해당 없음)']];
+const DC_ITEMS=[['경기 수 균등','전원 경기 수 차이 최대 1경기'],['팀 실력 균형','양 팀 평균 별표 레벨 차 0.5 이하 (티어리스트 미반영)'],['연속 휴식 지양','2타임 연속 휴식 없음 (휴식 인원이 많으면 최소화)'],['여자 휴식 1회 이상','여자 참석자 전 타임 연속 출전 없음 · 휴식은 2–4타임 우선 (다른 필수 조건이 같을 때)'],['여복 1회 이상','여자 참석자 4명 이상이면 여복 최소 1경기 (행사 팀전 제외)'],['전원 혼복 1회 이상','남녀 모두 참석 시 모든 참여자 혼복 최소 1회'],['같은 페어 최대 2회','같은 두 사람 페어 2회 이하'],['최근 페어 분산','직전 2회 정기모임 파트너와 같은 팀 편성 지양 (필수 페어 제외) · 직전 10회 기준 동일 파트너 편성 빈도가 낮은 조합 우선'],['필수 페어','등록한 두 사람 같은 팀으로 최소 1타임 · 상대편 지정 시 그 상대와 대결 (등록 없으면 해당 없음)']];
 /* 추가 조건 (필수 조건 다음 순위): 상하위 우위 금지 · 같은 레벨은 티어리스트 순위로 판단 */
 const DC_EXTRA=['상하위 우위 금지','한 팀이 상위 멤버끼리 · 하위 멤버끼리 모두 앞서는 편성 지양 (같은 레벨은 티어리스트 순위로 판단)'];
 /* 여복 필요 여부: 여자 4명 이상이 함께 참석하는 타임이 있고 행사 팀전이 아닐 때 */
@@ -1585,11 +1587,13 @@ function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].
   const gv=keys.map(k=>games[k]);const devBad=lim?keys.filter(k=>Math.abs(dev(k))>1+1e-9):[];
   const spread=lim?(devBad.length?2:0):(gv.length?Math.max(...gv)-Math.min(...gv):0);
   const both=keys.some(k=>P[k].gender==='F')&&keys.some(k=>P[k].gender!=='F');const noMix=both?keys.filter(k=>!mix[k]).map(nm):[];
+  /* 여자 휴식: 참석 타임 전부 출전한 여자 (2타임 이상 모임) */
+  const fullF=RN>1?keys.filter(k=>P[k]&&P[k].gender==='F'&&games[k]>=avc(k)).map(nm):[];
   const over=Object.entries(pairs).filter(([,v])=>v>2).map(([q,v])=>q.split('|').map(nm).join('·')+` ${v}회`);
   /* 0. 필수 페어: 같은 팀으로 1타임 이상 */
   const mp={},mv={};rounds.forEach(R=>(R.matches||[]).forEach(m=>{if(!m)return;const tk=t=>t&&t[0]&&t[1]?pk(t[0],t[1]):'';const A=tk(m.a),B=tk(m.b);if(A)mp[A]=1;if(B)mp[B]=1;if(A&&B){mv[A+'#'+B]=1;mv[B+'#'+A]=1}}));
   const mustMiss=(d.must||[]).filter(x=>x&&P[x.a]&&P[x.b]&&(x.oa&&P[x.oa]&&P[x.ob]?!mv[pk(x.a,x.b)+'#'+pk(x.oa,x.ob)]:!mp[pk(x.a,x.b)])).map(x=>`${nm(x.a)} & ${nm(x.b)}${x.oa?` vs ${nm(x.oa)} & ${nm(x.ob)}`:''}`);
-  const res=[[lim?devBad.length:(spread>1?spread-1:0),lim?(devBad.length?'참석 시간 기준 편차: '+devBad.map(k=>`${nm(k)} ${games[k]}경기 (기대 ${(rate*avc(k)).toFixed(1)})`).join(', '):''):(spread>1?`최대 ${Math.max(...gv)}경기 · 최소 ${Math.min(...gv)}경기`:'')],[avgBad.length,avgBad.join(', ')],[consec.length,consec.join(', ')],[wdNeed(P,rounds.length,d.cfg)&&!wdN?1:0,wdNeed(P,rounds.length,d.cfg)&&!wdN?'여복 0경기':''],[noMix.length,noMix.length?'혼복 미참여: '+noMix.join(', '):''],[over.length,over.join(', ')],[rec.length,rec.length?'직전 2회 정기모임 파트너: '+rec.join(', '):''],[mustMiss.length,mustMiss.length?'미배정: '+mustMiss.join(', '):''],[dom.length,dom.join(', ')]];
+  const res=[[lim?devBad.length:(spread>1?spread-1:0),lim?(devBad.length?'참석 시간 기준 편차: '+devBad.map(k=>`${nm(k)} ${games[k]}경기 (기대 ${(rate*avc(k)).toFixed(1)})`).join(', '):''):(spread>1?`최대 ${Math.max(...gv)}경기 · 최소 ${Math.min(...gv)}경기`:'')],[avgBad.length,avgBad.join(', ')],[consec.length,consec.join(', ')],[fullF.length,fullF.length?'휴식 없음: '+fullF.join(', '):''],[wdNeed(P,rounds.length,d.cfg)&&!wdN?1:0,wdNeed(P,rounds.length,d.cfg)&&!wdN?'여복 0경기':''],[noMix.length,noMix.length?'혼복 미참여: '+noMix.join(', '):''],[over.length,over.join(', ')],[rec.length,rec.length?'직전 2회 정기모임 파트너: '+rec.join(', '):''],[mustMiss.length,mustMiss.length?'미배정: '+mustMiss.join(', '):''],[dom.length,dom.join(', ')]];
   return {key:res.map(r=>r[0]),items:res}}
 /* 조건 검증 미충족 위치: 경기 칸 · 이름 (화면 전용, 이미지 다운로드에는 미반영) */
 function posterMarks(d){const P={};Object.entries(d.players||{}).forEach(([k,p])=>{const sr=starOf(k,p);P[k]={...p,star:sr,level:p.guest?sr:tierLv(k,sr)}});
@@ -1623,13 +1627,19 @@ function generate(){
   const AV=avOf(cfg,R);pool.forEach(p=>{if(AV[p.key])P[p.key].av=AV[p.key]});const av=(k,r)=>avIn(AV[k],r);const avN=k=>avCount(AV[k],R);
   const MUST=mustList().filter(([a,b])=>P[a]&&P[b]);const wdOn=wdNeed(P,R,cfg);
   const RP2=recentPairSet(cfg.date||ymd(today0()),MUST.map(q=>({a:q[0],b:q[1]})));
-  /* 필수 페어는 8번 (마지막 필수 조건): 강제 배정 실행과 미강제 실행을 섞어 만들고, 조건 검증 우선순위로 비교해 선택 */
-  const once=(TRIES,soft)=>{
+  /* 필수 페어는 9번 (마지막 필수 조건): 강제 배정 실행과 미강제 실행을 섞어 만들고, 조건 검증 우선순위로 비교해 선택 */
+  const once=(TRIES,soft,rf)=>{
   const st={};pool.forEach(p=>st[p.key]={games:0,bench:0,last:null});
   /* 필수 페어: 두 사람 모두 참석하는 타임 중 하나를 무작위로 정해 그 타임에 같은 팀으로 (한 사람이 같은 타임 두 페어에 겹치지 않게) */
-  /* 여복 1회 이상 (필수 4번): 여자 4명 이상 참석 타임 중 하나를 정해 여자 4명을 경기에 넣고 여복 구성 우선 */
-  const WDR=wdOn?shuffle([...Array(R).keys()].filter(r=>pool.filter(p=>p.gender==='F'&&av(p.key,r)).length>=4))[0]:undefined;
+  /* 여복 1회 이상 (필수 5번): 여자 4명 이상 참석 타임 중 하나를 정해 여자 4명을 경기에 넣고 여복 구성 우선 */
+  const WDR=wdOn?shuffle([...Array(R).keys()].filter(r=>pool.filter(p=>p.gender==='F'&&av(p.key,r)).length>=4)).sort((a,b)=>((R>4&&a>=1&&a<=3)-(R>4&&b>=1&&b<=3)))[0]:undefined;
   const forced={};if(!soft)MUST.forEach(q0=>{const ok=shuffle([...Array(R).keys()].filter(r=>q0.every(k=>av(k,r))&&!(forced[r]||[]).some(q=>q.some(k=>q0.includes(k)))));if(ok.length)(forced[ok[0]]=forced[ok[0]]||[]).push(q0)});
+  /* 여자 휴식 (필수 4번): 여자마다 쉴 타임 1개를 2–4타임에서 돌아가며 지정 (참석 타임 · 필수 페어 · 여복 타임 피함) */
+  const restF={};if(rf&&R>1){const mid=[1,2,3].filter(r=>r<R);let rot=Math.floor(Math.random()*3);shuffle(pool.filter(p=>p.gender==='F').map(p=>p.key)).forEach(k=>{if(avN(k)<R)return;
+    const can=r=>av(k,r)&&r!==WDR&&!(forced[r]||[]).some(q=>q.includes(k));const c=mid.length?[...mid.slice(rot%mid.length),...mid.slice(0,rot%mid.length)].filter(can):[];rot++;
+    const any=[...Array(R).keys()].filter(can);const r0=c[0]!=null?c[0]:any[Math.floor(any.length/2)];if(r0!=null)restF[k]=r0})}
+  /* 휴식이 더 필요한 경우 운영진 우선 휴식: 같은 경기 수면 일반 회원 먼저 출전 (직전 타임에 쉰 운영진은 예외) */
+  const STF={};pool.forEach(p=>{const m=memberById(p.key);if(m&&!p.guest&&isStaff(m))STF[p.key]=1});
   const pk2=(x,y)=>x<y?x+'|'+y:y+'|'+x;
   const mixN={};pool.forEach(p=>mixN[p.key]=0);
   const partner={},opp={};const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
@@ -1642,14 +1652,15 @@ function generate(){
     const poolR=pool.filter(p=>av(p.key,r)),away=pool.filter(p=>!av(p.key,r)).map(p=>p.key);
     const nC=Math.min(C,Math.floor(poolR.length/4)),N=nC*4;
     const FR=forced[r]||[];const fk=new Set(FR.flat());const FP=new Set(FR.map(([a,b])=>pk2(a,b)));const FO={};FR.forEach(q=>{if(q.length===4){FO[pk2(q[0],q[1])]=pk2(q[2],q[3]);FO[pk2(q[2],q[3])]=pk2(q[0],q[1])}});
-    const order=shuffle(poolR.slice()).sort((a,b)=>(fk.has(b.key)-fk.has(a.key))||(st[a.key].games/avN(a.key)-st[b.key].games/avN(b.key))||(st[b.key].bench-st[a.key].bench));
+    const dr=p=>restF[p.key]===r&&!fk.has(p.key)?1:0;const gk=p=>(st[p.key].games+(STF[p.key]&&!st[p.key].bench?0.5:0))/avN(p.key);
+    const order=shuffle(poolR.slice()).sort((a,b)=>(fk.has(b.key)-fk.has(a.key))||(dr(a)-dr(b))||(gk(a)-gk(b))||(st[b.key].bench-st[a.key].bench));
     let play=order.slice(0,N),rest=order.slice(N);
     if(TM){const t0=order.filter(p=>TM[p.key]===0),t1=order.filter(p=>TM[p.key]===1);if(t0.length>=N/2&&t1.length>=N/2){play=t0.slice(0,N/2).concat(t1.slice(0,N/2));rest=order.filter(p=>!play.includes(p))}}
-    if(r===WDR){const need=4-play.filter(p=>p.gender==='F').length;for(let i=0;i<need;i++){const fi=rest.findIndex(p=>p.gender==='F');let mi=-1;for(let j=play.length-1;j>=0;j--)if(play[j].gender!=='F'&&!fk.has(play[j].key)){mi=j;break}if(fi<0||mi<0)break;const out=play[mi];play[mi]=rest[fi];rest[fi]=out}}
+    if(r===WDR){const need=4-play.filter(p=>p.gender==='F').length;for(let i=0;i<need;i++){const fi=rest.findIndex(p=>p.gender==='F'&&!dr(p));let mi=-1;for(let j=play.length-1;j>=0;j--)if(play[j].gender!=='F'&&!fk.has(play[j].key)){mi=j;break}if(fi<0||mi<0)break;const out=play[mi];play[mi]=rest[fi];rest[fi]=out}}
     // keep women count even so every court is 남복/여복/혼복
     if(!TM&&play.filter(p=>p.gender==='F').length%2){
       const lastIdx=g=>{for(let i=play.length-1;i>=0;i--)if(play[i].gender===g&&!fk.has(play[i].key))return i;return -1};
-      const firstIdx=g=>rest.findIndex(p=>p.gender===g);
+      const firstIdx=g=>rest.findIndex(p=>p.gender===g&&!dr(p));
       const optA=[lastIdx('F'),firstIdx('M')],optB=[lastIdx('M'),firstIdx('F')];
       const ok=o=>o[0]>=0&&o[1]>=0;
       let o=null;if(ok(optA)&&ok(optB))o=optA[1]<=optB[1]?optA:optB;else if(ok(optA))o=optA;else if(ok(optB))o=optB;
@@ -1661,7 +1672,7 @@ function generate(){
     const generic=!comps.length;if(generic)comps.push({generic:true});
     const scoreMatch=(a,b,type,g4)=>{
       let s=(partner[pk(a[0],a[1])]||0)*12+(partner[pk(b[0],b[1])]||0)*12+hist(a)+hist(b);
-      /* 최근 페어 분산 (필수 7번): 직전 2회 정기모임 파트너는 같은 팀 지양 · 실력 균형 · 혼복보다 약하게 */
+      /* 최근 페어 분산 (필수 8번): 직전 2회 정기모임 파트너는 같은 팀 지양 · 실력 균형 · 혼복보다 약하게 */
       if(RP2.has(pk(a[0],a[1])))s+=20;if(RP2.has(pk(b[0],b[1])))s+=20;
       if(FP.size){const ta=pk2(a[0],a[1]),tb=pk2(b[0],b[1]);if(FP.has(ta))s-=1000;if(FP.has(tb))s-=1000;if(FO[ta]===tb)s-=1000}/* 강제 배정 실행에서 필수 페어 · 지정 상대편 우선 */
       for(const x of a)for(const y of b)s+=(opp[pk(x,y)]||0)*2;
@@ -1722,9 +1733,11 @@ function generate(){
   return rounds};
   /* 대진표 전체를 여러 번 만들어 조건 검증이 가장 좋은 것 선택 (우선순위 순 비교 · 최대 약 1초) */
   const T0=performance.now();let rounds=null,bestK=null;
-  for(let run=0;run<60;run++){const rr=once(run===0?260:80,MUST.length&&run%3===2);const k=drawCheck({rounds:rr,cfg,recentP:RP2,must:MUST.map(q=>({a:q[0],b:q[1],...(q.length===4?{oa:q[2],ob:q[3]}:{})}))},P).key;
-    const j=bestK?k.findIndex((v,i)=>v!==bestK[i]):-1;if(!bestK||(j>=0&&k[j]<bestK[j])){bestK=k;rounds=rr}
-    if(bestK.every(v=>v===0)||performance.now()-T0>900)break}
+  /* 여자 휴식 2–4타임 지정 실행과 미지정 실행을 섞고, 필수 조건이 같으면 2–4타임에 쉰 여자가 많은 대진 선택 */
+  const midF=rr=>{const F=pool.filter(p=>p.gender==='F').map(p=>p.key);return F.filter(k=>rr.some((R,ri)=>ri>=1&&ri<=3&&(R.rest||[]).includes(k))).length};let bestM=-1;
+  for(let run=0;run<60;run++){const rr=once(run===0?260:80,MUST.length&&run%3===2,run%2===1);const mf=midF(rr);const k=drawCheck({rounds:rr,cfg,recentP:RP2,must:MUST.map(q=>({a:q[0],b:q[1],...(q.length===4?{oa:q[2],ob:q[3]}:{})}))},P).key;
+    const j=bestK?k.findIndex((v,i)=>v!==bestK[i]):-1;if(!bestK||(j>=0&&k[j]<bestK[j])||(j<0&&mf>bestM)){bestK=k;rounds=rr;bestM=mf}
+    if((bestK.every(v=>v===0)&&bestM>=pool.filter(p=>p.gender==='F').length&&run>=1)||performance.now()-T0>900)break}
   const {picked:_p,...cfgRest}=cfg;
   draft={id:draft&&draft.status!=='확정'?draft.id:null,cfg:JSON.parse(JSON.stringify(cfgRest)),players:P,rounds,status:'초안',...(MUST.length?{must:MUST.map(q=>({a:q[0],b:q[1],...(q.length===4?{oa:q[2],ob:q[3]}:{})}))}:{})};
   sel=null;saveDraft();render();
@@ -1870,6 +1883,7 @@ function logicHtml(){
     ['티어리스트 반영','같은 성별 · 같은 별표 레벨 안에서만 순위대로 0.1 단위 이하 보정 · 별표 레벨을 넘지 않음 · 필수 조건이 같을 때만 참고'],
     ['파트너·상대 다양화','같은 파트너 재편성 회피, 같은 상대와의 반복 대결 최소화'],
     ['레벨 균형','필수 조건 외에도 양 팀 별표 레벨 합 차이가 가장 작은 조합 선택 (같으면 티어리스트 보정값 참고), 레벨 모름 게스트는 중간 레벨 적용'],
+    ['운영진 우선 휴식','경기 수가 같으면 일반 회원 먼저 출전 · 휴식이 더 필요한 경우 운영진 우선 배정'],
     ['남복·여복·혼복만 편성','타임별 출전 인원의 남녀 수를 짝수로 조정, 성비가 맞지 않는 경기 배제'],
     // 운영 메모: 1번 코트는 공이 밖으로 나가기 쉬워(공 유실 우려) 남복 우선 배정. 화면에는 표시하지 않음.
     ['코트 배정','코트별 우선 종류(모임 설정 › 코트) 설정에 맞춰 경기 배정, 맞는 경기가 없으면 남은 경기 배정'],
