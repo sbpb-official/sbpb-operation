@@ -117,6 +117,8 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2026-12-28',v:'1.22',date:'2026-12-28',items:[
+    {k:'mverr',t:'회원 화면 데이터 불러오기 실패 안내 추가 (사용량 한도 초과 · 서버 연결 불가 등 원인 표시)'}]},
   {id:'2026-12-18',v:'1.21',date:'2026-12-18',items:[
     {k:'drawrestf',t:'대진 생성 필수 조건 여자 휴식 1회 이상 추가 (4번 · 전 타임 연속 출전 없음 · 휴식 2–4타임 우선, 여복 1회 이상 4번>5번)'},
     {k:'drawstaff',t:'대진 생성 추가 기준 운영진 우선 휴식 적용 (같은 경기 수면 일반 회원 먼저 출전)'},
@@ -613,7 +615,7 @@ function mkInfo(rs){if(!isCourtCx(rs))return '';const st=mkState(rs);
 function mkFields(rs){return `<div class="grid3"><label class="f">대체일${calField(rs.mkDate,{name:'mkDate'})}</label><label class="f">시작${timeField(rs.mkStart||REG.start,{name:'mkStart',title:'대체일 시작'})}</label><label class="f">종료${timeField(rs.mkEnd||REG.end,{name:'mkEnd',title:'대체일 종료'})}</label></div>`}
 let db=null,userCap=null,myId=null,dl=null,mode='connecting',slow=false,RO=false,art=null,snapKey=null;
 /* 회원 화면 (MV): 회원 공용 비밀번호로 들어오는 보기 전용 화면 · 운영실은 지금 앱 그대로 */
-let MV=false,mvDenied=false;const MV_TABS=['home','draw','events','courts'];const MV_COLS=['courts','events','regstat','brackets','rentals','presets','names'];
+let MV=false,mvDenied=false,mvErr='';const MV_TABS=['home','draw','events','courts'];const MV_COLS=['courts','events','regstat','brackets','rentals','presets','names'];
 const loaded=new Set();
 const names={};
 function loadLocal(){const d=lsGet('sbpb-local',null);if(d)COLS.forEach(c=>S[c]=d[c]||[])}
@@ -837,7 +839,7 @@ function syncRoster(){if(!WEB||RO||!db||!window.SBPB_WEB.saveRoster)return;clear
 async function bootMember(){
   MV=true;RO=true;mode='member';started=true;document.body.classList.add('ro','mv');document.body.classList.remove('locked');$('#gate').hidden=true;
   const m=window.SBPB_WEB.member;COLS.filter(c=>!MV_COLS.includes(c)).forEach(c=>{S[c]=S[c]||[];loaded.add(c)});
-  const fail=err=>{if(err&&(err.code==='permission-denied'||err.code==='unauthenticated')){if(!m.user()){showGate('member','회원 비밀번호 변경됨. 새 비밀번호 입력 필요');return}if(!mvDenied){mvDenied=true;render()}}};
+  const fail=err=>{if(err&&(err.code==='permission-denied'||err.code==='unauthenticated')){if(!m.user()){showGate('member','회원 비밀번호 변경됨. 새 비밀번호 입력 필요');return}if(!mvDenied){mvDenied=true;render()}return}/* 그 밖의 오류 (사용량 한도 등): 원인 표시 */const c=String(err&&err.code||err&&err.message||'unknown').replace(/^firestore\//,'');if(mvErr!==c){mvErr=c;render()}};
   MV_COLS.forEach(col=>m.db.collection(col).onSnapshot(snap=>{S[col]=snap.docs.map(d=>({id:d.id,...d.data()}));/* 회원 화면: 확정된 대진표만 */if(col==='brackets')S.brackets=S.brackets.filter(b=>b.status==='확정');if(col==='events')S.events=S.events.filter(e=>e.vis==='all');loaded.add(col);render()},err=>{loaded.add(col);fail(err)}));
   setTimeout(maybeShowCheer,2600);
   m.roster(r=>{S.members=((r&&r.members)||[]).map(x=>({...x,birth:x.bd?'2000-'+x.bd:'',noYear:true}));S.guests=(r&&r.guests)||[];render()},fail);
@@ -941,7 +943,7 @@ function render(){
   const hp=(location.hash||'#home').slice(1).split('/');const r=hp[0];route=VIEWS[r]&&(!MV||MV_TABS.includes(r))?r:'home';evRoute=route==='events'&&hp[1]?decodeURIComponent(hp[1]):null;if(evRoute)evSel=evRoute;if(route==='courts'&&hp[1]&&location.hash!==courtHashDone){courtHashDone=location.hash;courtFocus=decodeURIComponent(hp[1])}else if(route!=='courts')courtHashDone='';
   document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+route?'page':'false'));
   let banner='';
-  if(MV)banner=mvDenied?`<div class="banner"><b>회원 화면 준비 중.</b> 운영진의 보안 규칙 적용 후 표시</div>`:'';
+  if(MV)banner=mvDenied?`<div class="banner"><b>회원 화면 준비 중.</b> 운영진의 보안 규칙 적용 후 표시</div>`:mvErr?`<div class="banner"><b>데이터 불러오기 실패.</b> ${mvErr==='resource-exhausted'?'오늘 데이터 사용량 한도 초과 · 오후 5시(한국 시간) 이후 자동 복구':mvErr==='unavailable'?'서버 연결 불가 · 잠시 후 새로고침 필요':'잠시 후 새로고침 필요'} (${h(mvErr)})</div>`:'';
   else if(mode==='ro')banner=PUB.snap?`<div class="banner"><b>보기 전용 화면</b> · ${new Date(PUB.snap.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 기준 공개본. ${WEB?'수정은 운영진 로그인 후 가능':'수정은 Claude 로그인 운영진만 가능'}</div>`:`<div class="banner"><b>공개된 데이터 없음.</b> 운영진의 '공개본 갱신' 이후 로그인 없이 비밀번호로 열람 가능</div>`;
   else if(mode==='local')banner=`<div class="banner">공유 저장소 미연결 상태. 이 브라우저에만 저장됨</div>`;
   else if(slow)banner=`<div class="banner">저장소 응답 지연. 표시 내용이 최신이 아닐 수 있음</div>`;
