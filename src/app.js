@@ -117,6 +117,9 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    화면·기능이 바뀌는 배포마다 맨 위에 항목 추가 (id는 겹치지 않게, 날짜순).
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
+  {id:'2027-01-01',v:'1.23',date:'2027-01-01',items:[
+    {k:'courtabc',t:'정기모임 코트 이름 변경 (코트 1 · 2 · 3>코트 A · B · C, 대진 히스토리 · 저장된 초안 일괄 적용)'},
+    {k:'postertime',t:'대진표 시간 표시 두 줄 고정 적용 (시작 · 종료 줄 분리 · 기기 · 확대 배율 관계없이 숫자 중간 줄바꿈 방지)'}]},
   {id:'2026-12-28',v:'1.22',date:'2026-12-28',items:[
     {k:'mverr',t:'회원 화면 데이터 불러오기 실패 안내 추가 (사용량 한도 초과 · 서버 연결 불가 등 원인 표시)'}]},
   {id:'2026-12-18',v:'1.21',date:'2026-12-18',items:[
@@ -691,6 +694,7 @@ async function runMigrations(){
   const F13='mig-court-myeonmok';
   const F14='mig-court-imun';
   const F15='mig-court-fee-num';
+  const F24='mig-court-letter';                      // 2027-01-01: 정기모임 대진표(히스토리 · 초안) 코트 이름 1 · 2 · 3 → A · B · C
   const F23='mig-ev-vis';                            // 2026-12-02: 보안 · 이벤트 공개 범위 표시(vis) 일괄 입력 (회의는 운영진 전용)
   const F22='mig-rent-private';                      // 2026-11-25: 보안 · 정기대관 대관료 · 계약 기간 · 담당·연락처 · 메모를 운영진 전용 rentpriv로 이동
   const F21='mig-ev-private';                        // 2026-11-25: 보안 · 행사 예산 · 설명 · 담당자를 운영진 전용 evpriv로 이동
@@ -825,7 +829,9 @@ async function runMigrations(){
   if(!has(F22)){let n=0;for(const r of S.rentals){if(!RENT_PRIV.some(k=>r[k]!=null&&r[k]!==''))continue;const {id,...rest}=r;await put('rentals',id,rest);n++}
     await put('dues',F22,{done:true,count:n,at:Date.now()})}
   if(!has(F23)){let n=0;for(const e of S.events){if(e.vis===evVis(e))continue;const {id,...rest}=e;await put('events',id,rest);n++}
-    await put('dues',F23,{done:true,count:n,at:Date.now()})}}
+    await put('dues',F23,{done:true,count:n,at:Date.now()})}
+  if(!has(F24)){let n=0;for(const b of S.brackets){if(!b.cfg||b.cfg.eventId)continue;const cl=b.cfg.courtList||(Array.isArray(b.rounds)?Array.from({length:Math.max(0,...b.rounds.map(R=>(R.matches||[]).length))},(_,i)=>({name:`코트 ${i+1}`,pref:''})):[]);const a=letterCourts(cl);if(!a)continue;const {id,...rest}=b;await put('brackets',id,{...rest,cfg:{...b.cfg,courtList:a}});n++}
+    await put('dues',F24,{done:true,count:n,at:Date.now()})}}
   catch(e){}
   migBusy=false;
 }
@@ -1452,7 +1458,10 @@ const MODES={balance:'레벨 균형 (기본)',mixed:'혼복 많이',same:'남복
 const MODE_DESC={balance:'인원 구성에 따른 경기 종류 혼합, 팀 레벨 합 균형 중심',mixed:'혼복 비중 확대',same:'남복·여복 위주 편성',tier:'레벨이 비슷한 4인 단위 코트 편성'};
 const PREF={M:'남복 우선',F:'여복 우선',X:'혼복 우선','':'자유'};
 const TYPE_BG={'남복':'#DCE8F5','여복':'#FBDDD0','혼복':'#E1EED8'};
-const defCourts=()=>[{name:'코트 1',pref:'M'},{name:'코트 2',pref:'F'},{name:'코트 3',pref:''}];
+const defCourts=()=>[{name:'코트 A',pref:'M'},{name:'코트 B',pref:'F'},{name:'코트 C',pref:''}];
+/* 정기모임 코트 이름: 번호 대신 알파벳 (코트 1 → 코트 A) */
+const cLetter=i=>'코트 '+String.fromCharCode(65+i);
+const letterCourts=cl=>{let ch=false;const out=(cl||[]).map(c=>{const m=/^코트\s*([1-9])$/.exec(String(c&&c.name||'').trim());if(!m)return c;ch=true;return {...c,name:cLetter(+m[1]-1)}});return ch?out:null};
 let cfg=lsGet('sbpb-drawcfg3',null)||{title:REG.title,date:nextRegNow(),place:REG.place,start:REG.gameStart,end:REG.end,mins:30,rounds:5,brk:0,courtList:defCourts(),mode:'balance',picked:[]};/* 예전 설정(타임 수 없음)은 종료 시각으로 타임 수 계산 (roundsOf) */
 if(!Array.isArray(cfg.courtList)||!cfg.courtList.length)cfg.courtList=defCourts();
 const toMin=t=>{const [a,b]=(t||'00:00').split(':').map(Number);return a*60+b};
@@ -1469,6 +1478,7 @@ const rTime=(c,r)=>{const st=toMin(c.start),m=Number(c.mins)||30,s=st+r*(m+brkOf
 const rinfo=c=>`종료 ${endOf(c)} · 총 ${roundsOf(c)}타임 · ${brkOf(c)?`쉬는 시간 ${brkOf(c)}분`:'쉬는 시간 없음'}`;
 if(!cfg.date||diffDays(cfg.date)<0||(cfg.date===nextReg()&&cfg.date!==nextRegNow()))cfg.date=nextRegNow();
 let draft=lsGet('sbpb-draft3',null);
+{const a=letterCourts(cfg.courtList);if(a){cfg.courtList=a;lsSet('sbpb-drawcfg3',cfg)}if(draft&&draft.cfg&&!draft.cfg.eventId){const b=letterCourts(draft.cfg.courtList);if(b){draft.cfg.courtList=b;lsSet('sbpb-draft3',draft)}}}
 if(draft&&draft.cfg&&diffDays(draft.cfg.date)<0)draft=null; // {id,cfg,players,rounds:[{matches:[{a:[k,k],b:[k,k]}|null per court],rest:[k]}],status}
 let sel=null,plq='',plf='',imgArm=0;
 ACT['pl-f']=t=>{plf=t.dataset.v;render()};
@@ -1580,7 +1590,7 @@ function drawCheck(d,P){const nm=k=>(P[k]&&P[k].name)||'';const lv=k=>P[k]?P[k].
       if(m.a.some(k=>!k)||m.b.some(k=>!k))return;
       const gx=t=>t.map(k=>P[k]&&P[k].gender).sort().join('');if(gx(m.a)==='FM'&&gx(m.b)==='FM')all.forEach(k=>mix[k]++);if(gx(m.a)==='FF'&&gx(m.b)==='FF')wdN++;
       [m.a,m.b].forEach(t=>{const q=pk(t[0],t[1]);pairs[q]=(pairs[q]||0)+1;if(RP.has(q))rec.push(`${nm(t[0])}·${nm(t[1])} ${ri+1}타임`)});
-      const tag=`${ri+1}타임 ${ci+1}코트`;if(Math.abs((sv(m.a[0])+sv(m.a[1]))/2-(sv(m.b[0])+sv(m.b[1]))/2)>0.5+1e-9)avgBad.push(tag);
+      const tag=`${ri+1}타임 ${(((d.cfg||{}).courtList||[])[ci]||{}).name||cLetter(ci)}`;if(Math.abs((sv(m.a[0])+sv(m.a[1]))/2-(sv(m.b[0])+sv(m.b[1]))/2)>0.5+1e-9)avgBad.push(tag);
       if(dominates(m.a.map(lv),m.b.map(lv)))dom.push(tag)});
     if(ri>0)(R.rest||[]).forEach(k=>{if((rounds[ri-1].rest||[]).includes(k))consec.push(`${nm(k)} ${ri}–${ri+1}타임`)})});
   const RN=rounds.length||1;const lim=keys.some(k=>P[k]&&P[k].av);
@@ -1862,16 +1872,18 @@ ACT['pick-person']=t=>placeInto(t.dataset.k);
 /* ---- poster ---- */
 function slotIn(d,r,slot){const R=d.rounds[r];if(slot[0]==='r')return R.rest[+slot.slice(1)]||null;const x=slot.match(SLOT_RE);const m=R.matches[+x[1]];return m?m[x[2]][+x[3]]||null:null}
 function nmS(d,r,slot){const k=slotIn(d,r,slot);if(!k)return `<span class="nm-s empty">${d.allowBlank?'–':'빈자리'}</span>`;const p=d.players[k]||{name:'?'};return `<span class="nm-s">${h(dn(p.name))}${p.guest?'<span class="gbadge" title="게스트">G</span>':''}</span>`}
-function normB(b){const bc={...b.cfg};if(!bc.courtList){const n=Math.max(...b.rounds.map(R=>R.matches.length));bc.courtList=Array.from({length:n},(_,i)=>({name:`코트 ${i+1}`,pref:''}))}return {...b,cfg:bc}}
+function normB(b){const bc={...b.cfg};if(!bc.courtList){const n=Math.max(...b.rounds.map(R=>R.matches.length));bc.courtList=Array.from({length:n},(_,i)=>({name:cLetter(i),pref:''}))}return {...b,cfg:bc}}
 // bench: 4명 이상이면 두 줄. 짝수는 반반, 홀수는 윗줄이 한 명 적게
 function benchHtml(names){const n=names.length;const J='<span class="sep">, </span>';if(!n)return '<span>–</span>';if(n<4)return names.join(J);const top=Math.floor(n/2);return `<span class="bl">${names.slice(0,top).join(J)}</span><span class="bl">${names.slice(top).join(J)}</span>`}
+/* 대진표 시간: 시작 · 종료를 두 줄로 고정 (기기 · 확대 배율과 관계없이 숫자 중간 줄바꿈 없음) */
+const tLines=t=>{const [a,b]=String(t||'').split('–');return b!=null?`<span class="p-tl">${h(a)}–</span><span class="p-tl">${h(b)}</span>`:`<span class="p-tl">${h(a)}</span>`};
 function posterHtml(d=draft,inter=true){
   const c=d.cfg;const courts=c.courtList||defCourts();const PEV=evOfB(d);const PTL=PEV?teamTally(PEV):null;const N=(r,slot)=>inter?nm(r,slot):nmS(d,r,slot);
   const lastT=(d.rounds[d.rounds.length-1]||{}).time;const end=lastT?lastT.split('–')[1]:endOf(c,d.rounds.length);const PM=inter&&d===draft?posterMarks(d):null;POSTER_MARKS=PM;
   return `<div class="poster${d.allowBlank?' blank-ok':''}"${inter?' id="poster"':''}>
    <div class="p-head"><img class="p-logo" src="logo-g-lg.png" alt="SBPB Tennis Club"><div><div class="p-title">${h(c.title||'SBPB 정기모임')}</div><div class="p-meta">${fmtFull(c.date)} · ${h(c.meet||(c.start===REG.gameStart?REG.start:c.start))}–${end}${c.place?' · '+h(c.place):''}</div></div><span class="p-status${d.status==='확정'?'':' draft'}">${d.status==='확정'?'확정':'초안'}</span></div>${PEV&&(PEV.teams||[]).length?`<div class="p-teams">${PEV.teams.map((t,i)=>{const x=PTL&&PTL.rows[i];return `<span><i class="tdot" style="background:${tcol(PEV,i)}"></i><b>${h(t.name)}</b>${x&&PTL.played?` <b class="num">${x.w}승</b> <span class="p-gd">득실 ${x.gf-x.ga>0?'+':''}${x.gf-x.ga}</span>`:''}</span>`}).join('')}</div>`:''}
    <table class="p-table"><thead><tr><th style="width:84px">타임</th>${courts.map(x=>`<th>${h(x.name)}</th>`).join('')}<th style="width:180px">벤치</th></tr></thead><tbody>
-   ${d.rounds.map((R,r)=>`<tr><td class="t"><b>${r+1}</b><span>${R.time?h(R.time):rTime(c,r)}</span></td>${courts.map((_,ci)=>{const m=R.matches[ci];if(!m)return '<td class="c-none">코트 미사용</td>';const ty=mtype(d.players,m);const ce=PM&&PM.cell[`${r}|${ci}`];return `<td class="c-${ty}${ce?' cell-err':''}"><div class="m">${ce?`<button type="button" class="err-dot" data-act="err-tip" data-tip="${h(ce.join(' · '))}" aria-label="${h(ce.join(' · '))}">!</button>`:''}<span class="tag ${ty}">${ty}</span>${['a','b'].map(s=>`<div class="tm">${tdot(PEV,(m[s]||[])[0])}${(m[s]||[]).length===1?N(r,`m${ci}${s}0`):`${N(r,`m${ci}${s}0`)}<span class="amp">&amp;</span>${N(r,`m${ci}${s}1`)}`}</div>`).join(m.sc&&m.sc[0]!==''&&m.sc[1]!==''&&m.sc[0]!=null?`<div class="vs sc"><b${+m.sc[0]>+m.sc[1]?' class="w"':''}>${m.sc[0]}</b> : <b${+m.sc[1]>+m.sc[0]?' class="w"':''}>${m.sc[1]}</b></div>`:'<div class="vs">VS</div>')}</div></td>`}).join('')}<td class="bench">${benchHtml(R.rest.map((k,i)=>N(r,'r'+i)).concat((R.away||[]).map(k=>{const p=d.players[k]||{};const late=p.av&&r<p.av.from;return `<span class="nm away">${h(dn(p.name||''))}<em>${late?'늦참':'조퇴'}</em></span>`})))}</td></tr>`).join('')}
+   ${d.rounds.map((R,r)=>`<tr><td class="t"><b>${r+1}</b>${tLines(R.time||rTime(c,r))}</td>${courts.map((_,ci)=>{const m=R.matches[ci];if(!m)return '<td class="c-none">코트 미사용</td>';const ty=mtype(d.players,m);const ce=PM&&PM.cell[`${r}|${ci}`];return `<td class="c-${ty}${ce?' cell-err':''}"><div class="m">${ce?`<button type="button" class="err-dot" data-act="err-tip" data-tip="${h(ce.join(' · '))}" aria-label="${h(ce.join(' · '))}">!</button>`:''}<span class="tag ${ty}">${ty}</span>${['a','b'].map(s=>`<div class="tm">${tdot(PEV,(m[s]||[])[0])}${(m[s]||[]).length===1?N(r,`m${ci}${s}0`):`${N(r,`m${ci}${s}0`)}<span class="amp">&amp;</span>${N(r,`m${ci}${s}1`)}`}</div>`).join(m.sc&&m.sc[0]!==''&&m.sc[1]!==''&&m.sc[0]!=null?`<div class="vs sc"><b${+m.sc[0]>+m.sc[1]?' class="w"':''}>${m.sc[0]}</b> : <b${+m.sc[1]>+m.sc[0]?' class="w"':''}>${m.sc[1]}</b></div>`:'<div class="vs">VS</div>')}</div></td>`}).join('')}<td class="bench">${benchHtml(R.rest.map((k,i)=>N(r,'r'+i)).concat((R.away||[]).map(k=>{const p=d.players[k]||{};const late=p.av&&r<p.av.from;return `<span class="nm away">${h(dn(p.name||''))}<em>${late?'늦참':'조퇴'}</em></span>`})))}</td></tr>`).join('')}
    </tbody></table>
    <div class="p-foot"><div class="p-sign">사방팔방 SBPB</div></div>
   </div>`;
@@ -2135,7 +2147,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.court!==undefined&&t.dataset.k==='pref'){cfg.courtList[+t.dataset.court].pref=t.value;saveCfg();render()}
   if(t.dataset.cfg==='mode'||t.dataset.cfg==='start'||t.dataset.cfg==='end'||t.dataset.cfg==='mins')render();
 });
-ACT['court-n']=t=>{const v=+t.dataset.v;if(v>0&&cfg.courtList.length<6)cfg.courtList.push({name:`코트 ${cfg.courtList.length+1}`,pref:''});if(v<0&&cfg.courtList.length>1)cfg.courtList.pop();saveCfg();render()};
+ACT['court-n']=t=>{const v=+t.dataset.v;if(v>0&&cfg.courtList.length<6)cfg.courtList.push({name:cLetter(cfg.courtList.length),pref:''});if(v<0&&cfg.courtList.length>1)cfg.courtList.pop();saveCfg();render()};
 ACT['c-rounds']=t=>{if(!cfg.rounds)cfg.rounds=roundsOf(cfg);cfg.rounds=Math.max(1,Math.min(20,roundsOf(cfg)+Number(t.dataset.v)));cfg.end=endOf(cfg);saveCfg();render()};
 ACT['reg-defaults']=()=>{delete cfg.eventId;delete cfg.matchId;Object.assign(cfg,{title:REG.title,place:REG.place,start:REG.gameStart,end:REG.end,mins:30,rounds:5,brk:0,courtList:defCourts(),date:cfg.date&&diffDays(cfg.date)>=0&&(parseYmd(cfg.date).getDay()===REG.weekday||mkDates().some(x=>x.d===cfg.date))&&cfg.date>=nextRegNow()?cfg.date:nextRegNow()});saveCfg();render()};
 ACT['reg-draw']=t=>{closeDayPop();Object.assign(cfg,{title:REG.title,place:REG.place,start:REG.gameStart,end:REG.end,date:t.dataset.d});saveCfg();location.hash='#draw'};
@@ -2200,7 +2212,7 @@ ACT['br-confirm']=async()=>{
     toast('확정 완료. 이미지 다운로드 후 카톡방 공지')}catch(e){}
   render()};
 ACT['br-unconfirm']=async()=>{draft.status='초안';try{await saveBracket()}catch(e){}render()};
-ACT['br-load']=t=>{const b=S.brackets.find(x=>x.id===t.dataset.id);if(!b)return;closeModal();if(route!=='draw')location.hash='#draw';const bc={...b.cfg};if(!bc.courtList){const n=Math.max(...b.rounds.map(R=>R.matches.length));bc.courtList=Array.from({length:n},(_,i)=>({name:`코트 ${i+1}`,pref:''}))}
+ACT['br-load']=t=>{const b=S.brackets.find(x=>x.id===t.dataset.id);if(!b)return;closeModal();if(route!=='draw')location.hash='#draw';const bc={...b.cfg};if(!bc.courtList){const n=Math.max(...b.rounds.map(R=>R.matches.length));bc.courtList=Array.from({length:n},(_,i)=>({name:cLetter(i),pref:''}))}
   draft={id:b.id,cfg:bc,players:b.players,rounds:JSON.parse(JSON.stringify(b.rounds)),status:b.status,allowBlank:!!b.allowBlank};
   Object.assign(cfg,{title:bc.title,date:bc.date,place:bc.place,start:bc.start,end:bc.end||cfg.end,mins:bc.mins,rounds:roundsOf(bc),brk:brkOf(bc),courtList:JSON.parse(JSON.stringify(bc.courtList))});saveCfg();saveDraft();sel=null;render();window.scrollTo(0,0)};
 /* 대진표 이미지: 브라우저가 배치한 위치(요소 상자)는 그대로 쓰고 글자는 canvas로 직접 그림
@@ -3470,7 +3482,7 @@ async function archiveImport(list,people={}){const ix=nameIndex();const plan=[],
       const k='n:'+n;unknown.add(n);if(!players[k])players[k]={name:n,gender:people[n]||'',level:3,guest:true,unreg:true};if(!players[k].gender&&ARCH_GUESS[t])players[k].gender=ARCH_GUESS[t];return k};
     const rounds=e.rounds.map(R=>({matches:R.matches.map(m=>{const all=[...m.a,...m.b].every(x=>!x);const o={a:m.a.map(n=>key(n,m.t)),b:m.b.map(n=>key(n,m.t))};if(!all&&m.t)o.t=m.t;return o}),rest:R.rest.map(n=>key(n)),...(R.time?{time:R.time}:{})}));
     const first=(e.rounds[0]||{}).time;const start=first?first.split('–')[0].padStart(5,'0'):'09:30';
-    try{await put('brackets','arch-'+e.date,{cfg:{title:'SBPB 정기모임',date:e.date,place:e.place||REG.place,start,end:'12:00',mins:30,courtList:[1,2,3].map(i=>({name:`코트 ${i}`,pref:''}))},players,rounds,status:'확정',archive:true,allowBlank:!!e.blank,createdBy:myId||null});done++}catch(err){}}
+    try{await put('brackets','arch-'+e.date,{cfg:{title:'SBPB 정기모임',date:e.date,place:e.place||REG.place,start,end:'12:00',mins:30,courtList:[0,1,2].map(i=>({name:cLetter(i),pref:''}))},players,rounds,status:'확정',archive:true,allowBlank:!!e.blank,createdBy:myId||null});done++}catch(err){}}
   alert(`대진 기록 가져오기 완료 ${done}건${skipRain.length?`\n우천 취소일 제외: ${skipRain.join(', ')}`:''}${skipHas.length?`\n이미 대진표가 있어 제외: ${skipHas.join(', ')}`:''}${unknown.size?`\n\n회원·게스트 목록에 없는 이름 ${unknown.size}명 (대진표 › 대진 히스토리 › 미등록 이름에서 확인)`:''}`);render()}
 /* 회원 정보(생년월일 · 거주지) 파일: 이름으로 찾아 빈 칸은 채우고, 이미 다른 값이 있으면 목록으로 보여주고 고른 것만 변경 */
 /* 대진표가 없는 정기모임: 출석 투표 기록으로 출석만 저장 (attend 컬렉션, 문서 id = 날짜) */
