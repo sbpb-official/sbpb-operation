@@ -118,6 +118,7 @@ document.addEventListener('mouseup',e=>{const t=e.target;if(t.dataset&&(t.datase
    기기마다 마지막으로 본 id를 기억해, 다음 접속 때 그 이후 항목만 '업데이트' 창으로 보여 줌. 설정 탭에는 버전별 전체 기록 */
 const NEWS=[
   {id:'2027-01-01',v:'1.23',date:'2027-01-01',items:[
+    {k:'postercorner',t:'대진표 이미지 표 모서리 · 테두리 표시 오류 수정 (하단 모서리 둥글게 마감 · 헤더 칸 정렬)'},
     {k:'regtime0925b',t:'2027-01-01 이후 정기모임 대진표 09:25 시작 시간 미적용 오류 수정 (저장된 시간과 관계없이 표시 · 생성 적용)'},
     {k:'regtime0925',t:'정기모임 경기 시간 변경 (1경기 09:30>09:25 시작 · 30분 단위 · 2027-01-02 대진표부터 적용, 상단 모임 시간 09:00–12:00 유지)'},
     {k:'postertime2',t:'대진표 타임 시간 표기 변경 (09:25 ~ 09:55 한 줄 · 타임 칸 84px>96px)'},
@@ -2244,10 +2245,13 @@ async function domToCanvas(root,scale){
     const b=el.getBoundingClientRect();if(!b.width&&!b.height&&el.children.length===0)return;const x=b.left-R0.left,y=b.top-R0.top;
     ctx.globalAlpha=op;
     if(vis(cs.backgroundColor)){ctx.fillStyle=cs.backgroundColor;rr(x,y,b.width,b.height,px(cs.borderTopLeftRadius));ctx.fill()}
-    [['Top',x,y,x+b.width,y],['Bottom',x,y+b.height,x+b.width,y+b.height],['Left',x,y,x,y+b.height],['Right',x+b.width,y,x+b.width,y+b.height]].forEach(([sd,x1,y1,x2,y2])=>{const w=px(cs['border'+sd+'Width']);if(!w||cs['border'+sd+'Style']==='none'||!vis(cs['border'+sd+'Color']))return;
+    /* 둥근 모서리 + overflow:hidden (표): 안쪽 칸 배경을 둥근 모양으로 자르고, 테두리는 칸을 다 그린 뒤 맨 위에 그림 */
+    const clip=px(cs.borderTopLeftRadius)>2&&(cs.overflow==='hidden'||cs.overflowX==='hidden');
+    const drawB=()=>[['Top',x,y,x+b.width,y],['Bottom',x,y+b.height,x+b.width,y+b.height],['Left',x,y,x,y+b.height],['Right',x+b.width,y,x+b.width,y+b.height]].forEach(([sd,x1,y1,x2,y2])=>{const w=px(cs['border'+sd+'Width']);if(!w||cs['border'+sd+'Style']==='none'||!vis(cs['border'+sd+'Color']))return;
       if(px(cs.borderTopLeftRadius)>2&&sd==='Top'&&cs.borderTopWidth===cs.borderLeftWidth){ctx.strokeStyle=cs.borderTopColor;ctx.lineWidth=w;if(cs.borderTopStyle==='dashed')ctx.setLineDash([4,3]);rr(x+w/2,y+w/2,b.width-w,b.height-w,px(cs.borderTopLeftRadius));ctx.stroke();ctx.setLineDash([]);return}
       if(px(cs.borderTopLeftRadius)>2&&cs.borderTopWidth===cs.borderLeftWidth)return;
       ctx.strokeStyle=cs['border'+sd+'Color'];ctx.lineWidth=w;ctx.beginPath();const o=sd==='Top'||sd==='Left'?w/2:-w/2;if(sd==='Top'||sd==='Bottom'){ctx.moveTo(x1,y1+o);ctx.lineTo(x2,y2+o)}else{ctx.moveTo(x1+o,y1);ctx.lineTo(x2+o,y2)}ctx.stroke()});
+    if(!clip)drawB();
     if(el.tagName==='IMG'){const im=await loadImg(el.src);if(im)ctx.drawImage(im,x,y,b.width,b.height);return}
     const fstr=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;const txtAll=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
     if(txtAll&&document.fonts&&document.fonts.load){try{await document.fonts.load(fstr,txtAll)}catch(e){}}/* 그 글자에 필요한 웹 폰트 조각을 먼저 불러와 canvas도 같은 폰트 사용 */
@@ -2274,7 +2278,8 @@ async function domToCanvas(root,scale){
       const tok=t.split(/(?<=[\s–\-~,])/);const lines=[];let cur='';const tgt=ctx.measureText(t).width/nl;
       tok.forEach(k=>{if(cur&&ctx.measureText(cur+k).width>tgt*1.15&&lines.length<nl-1){lines.push(cur.trim());cur=k}else cur+=k});lines.push(cur.trim());
       const top=(Tp+Bt)/2-lines.length*lh/2;lines.forEach((ln,li)=>fit(ln,L,Rr,top+lh*(li+.5),al))});
-    for(const k of elKids)await walk(k,op);
+    if(clip){ctx.save();rr(x,y,b.width,b.height,px(cs.borderTopLeftRadius));ctx.clip();for(const k of elKids)await walk(k,op);ctx.restore();ctx.globalAlpha=op;drawB()}
+    else for(const k of elKids)await walk(k,op);
   };
   ctx.fillStyle=getComputedStyle(root).backgroundColor||'#FBFBF9';ctx.fillRect(0,0,W,H);
   await walk(root,1);ctx.globalAlpha=1;return cv}
